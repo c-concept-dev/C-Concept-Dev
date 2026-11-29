@@ -166,6 +166,26 @@ function definitions(masque: string): readonly Definition[] {
   }));
 }
 
+/** Le masque et les définitions de chaque fichier, calculés **une seule fois** (lot `0w ter`).
+ *
+ *  Ces deux passes coûtent tout le prix de ce garde-fou : le masque lit chaque octet du dépôt, et
+ *  les définitions le relisent. Avant ce lot, elles étaient refaites **quatre fois** par appel à
+ *  {@link controlesSansGarde} — une fois chez lui, une dans le graphe, une chez les racines, une
+ *  dans le second graphe — et **dix fois** par passage du fichier de contrôle. Les calculer ici et
+ *  les faire suivre ne change rien à ce qui est prouvé : c'est la même lecture, lue une fois. */
+type Prepare = {
+  readonly masques: ReadonlyMap<string, string>;
+  readonly definitionsParFichier: ReadonlyMap<string, readonly Definition[]>;
+};
+
+function masquesEtDefinitions(sources: readonly Source[]): Prepare {
+  const masques = new Map(sources.map((source) => [source.chemin, masqueDeCode(source.contenu)] as const));
+  const definitionsParFichier = new Map(
+    sources.map((source) => [source.chemin, definitions(masques.get(source.chemin)!)] as const),
+  );
+  return { masques, definitionsParFichier };
+}
+
 /** La fin d'un bloc ou d'un appel, en comptant les délimiteurs sur le **masque**.
  *
  *  Sur le masque, parce qu'une accolade ou une parenthèse dans une chaîne n'en est pas une. */
@@ -203,10 +223,15 @@ function avale(masque: string, lancement: number): boolean {
  *  `chemin#nom`. Lues dans le code : aucune liste n'est écrite ici, car une liste écrite à la main
  *  vieillirait en silence. */
 export function racinesQuiEchouentSansTesseract(sources: readonly Source[]): ReadonlySet<string> {
+  return racinesDans(sources, masquesEtDefinitions(sources));
+}
+
+/** La même chose, sur une lecture déjà faite. C'est la forme que {@link lireLeDepot} emploie. */
+function racinesDans(sources: readonly Source[], { masques, definitionsParFichier }: Prepare): ReadonlySet<string> {
   const racines = new Set<string>();
   for (const source of sources) {
-    const masque = masqueDeCode(source.contenu);
-    const defs = definitions(masque);
+    const masque = masques.get(source.chemin)!;
+    const defs = definitionsParFichier.get(source.chemin)!;
     for (const trouve of masque.matchAll(LANCEURS)) {
       if (!lanceTesseract(source.contenu, masque, trouve.index + trouve[0].length - 1)) continue;
       if (avale(masque, trouve.index)) continue;
@@ -297,13 +322,16 @@ type Graphe = {
   readonly importsParFichier: ReadonlyMap<string, ReadonlyMap<string, string>>;
 };
 
-/** Le graphe des appels, nom par nom. Les arêtes vont de l'appelant vers l'appelé. */
-function graphe(sources: readonly Source[], paquets: ReadonlyMap<string, string>): Graphe {
+/** Le graphe des appels, nom par nom. Les arêtes vont de l'appelant vers l'appelé.
+ *
+ *  Il reçoit le masque et les définitions déjà calculés : les refaire ici les refaisait à chaque
+ *  appel, et il y en avait deux par recherche (lot `0w ter`). */
+function graphe(
+  sources: readonly Source[],
+  paquets: ReadonlyMap<string, string>,
+  { masques, definitionsParFichier }: Prepare,
+): Graphe {
   const connus = new Set(sources.map((source) => source.chemin));
-  const masques = new Map(sources.map((source) => [source.chemin, masqueDeCode(source.contenu)] as const));
-  const definitionsParFichier = new Map(
-    sources.map((source) => [source.chemin, definitions(masques.get(source.chemin)!)] as const),
-  );
   const aretes = new Map<string, Set<string>>();
   const importsParFichier = new Map<string, Map<string, string>>();
   const ajouter = (de: string, vers: string): void => {
@@ -359,13 +387,18 @@ function graphe(sources: readonly Source[], paquets: ReadonlyMap<string, string>
 }
 
 /** Les noms qui peuvent atteindre Tesseract : les racines, et tout ce qui les appelle, de proche
- *  en proche jusqu'au point fixe. */
+ *  en proche jusqu'au point fixe.
+ *
+ *  Sur un dépôt entier, passer par {@link lireLeDepot} : cette porte-ci refait toute la lecture. */
 export function nomsQuiAtteignentTesseract(
   sources: readonly Source[],
   paquets: ReadonlyMap<string, string> = new Map(),
 ): ReadonlySet<string> {
-  const { aretes } = graphe(sources, paquets);
-  const atteignent = new Set(racinesQuiEchouentSansTesseract(sources));
+  return lireLeDepot(sources, paquets).atteignent;
+}
+
+function fermeture(aretes: ReadonlyMap<string, ReadonlySet<string>>, racines: ReadonlySet<string>): ReadonlySet<string> {
+  const atteignent = new Set(racines);
   let encore = true;
   while (encore) {
     encore = false;
@@ -402,8 +435,15 @@ export function controlesQuiPeuventAtteindre(
   sources: readonly Source[],
   paquets: ReadonlyMap<string, string> = new Map(),
 ): readonly Atteinte[] {
-  const atteignent = nomsQuiAtteignentTesseract(sources, paquets);
-  const { masques, importsParFichier } = graphe(sources, paquets);
+  return lireLeDepot(sources, paquets).atteintes;
+}
+
+function atteintesDans(
+  sources: readonly Source[],
+  masques: ReadonlyMap<string, string>,
+  importsParFichier: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  atteignent: ReadonlySet<string>,
+): readonly Atteinte[] {
   const trouves: Atteinte[] = [];
   for (const source of sources) {
     if (!EST_UN_CONTROLE.test(source.chemin)) continue;
@@ -412,6 +452,35 @@ export function controlesQuiPeuventAtteindre(
       if (atteignent.has(vers.get(nom)!)) trouves.push({ chemin: source.chemin, nom });
   }
   return trouves;
+}
+
+/** Tout ce que la lecture d'un dépôt donne, **en une seule passe** (lot `0w ter`).
+ *
+ *  Les quatre portes publiques de ce module en sont désormais des vues : chacune, appelée seule,
+ *  refait la lecture entière — c'est juste pour un petit jeu de sources, et c'était ruineux sur un
+ *  dépôt. Un appelant qui pose plusieurs questions sur le **même** dépôt appelle ceci une fois et
+ *  lit le résultat autant qu'il veut.
+ *
+ *  Mesuré le 29 novembre 2026 : le masque de tous les fichiers était calculé **dix fois** par
+ *  passage du fichier de contrôle, et **quatre fois** dans le seul `controlesSansGarde`. Rien ici
+ *  ne garde d'état entre deux appels : c'est le partage qui est explicite, non un cache. */
+export type LectureDuDepot = {
+  readonly sources: readonly Source[];
+  readonly masques: ReadonlyMap<string, string>;
+  readonly racines: ReadonlySet<string>;
+  readonly atteignent: ReadonlySet<string>;
+  readonly atteintes: readonly Atteinte[];
+};
+
+export function lireLeDepot(
+  sources: readonly Source[],
+  paquets: ReadonlyMap<string, string> = new Map(),
+): LectureDuDepot {
+  const prepare = masquesEtDefinitions(sources);
+  const { aretes, masques, importsParFichier } = graphe(sources, paquets, prepare);
+  const racines = racinesDans(sources, prepare);
+  const atteignent = fermeture(aretes, racines);
+  return { sources, masques, racines, atteignent, atteintes: atteintesDans(sources, masques, importsParFichier, atteignent) };
 }
 
 export type Reponses = {
@@ -435,12 +504,19 @@ export function controlesSansGarde(
   sources: readonly Source[],
   reponses: Reponses = {},
 ): readonly ControleSansGarde[] {
-  const { epingles = new Set<string>(), mesures = new Map<string, string>(), paquets = new Map<string, string>() } =
-    reponses;
-  const masques = new Map(sources.map((source) => [source.chemin, masqueDeCode(source.contenu)] as const));
+  return controlesSansGardeDeLaLecture(lireLeDepot(sources, reponses.paquets ?? new Map()), reponses);
+}
+
+/** La même chose, sur une lecture déjà faite — la forme que le dépôt entier emploie. */
+export function controlesSansGardeDeLaLecture(
+  lecture: LectureDuDepot,
+  reponses: Reponses = {},
+): readonly ControleSansGarde[] {
+  const { epingles = new Set<string>(), mesures = new Map<string, string>() } = reponses;
+  const { masques, sources } = lecture;
   const contenus = new Map(sources.map((source) => [source.chemin, source.contenu] as const));
   const sansReponse: ControleSansGarde[] = [];
-  for (const atteinte of controlesQuiPeuventAtteindre(sources, paquets)) {
+  for (const atteinte of lecture.atteintes) {
     if (porteLaGarde(masques.get(atteinte.chemin)!)) continue;
     if (epingles.has(atteinte.chemin)) continue;
     const mesuree = mesures.get(atteinte.chemin);

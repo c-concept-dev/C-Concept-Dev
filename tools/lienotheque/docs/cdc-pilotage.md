@@ -183,6 +183,17 @@ que le contrôle décide, donc ils relèvent de la règle stricte, quelle que so
   plus loin encore du ×2 répété qui ouvrirait un lot : rien ne se traite donc aujourd'hui, mais ce
   corps se relit à chaque course, et **c'est sa pente qui décidera**, non le franchissement d'un
   seuil.
+  **Traitée le 29 novembre 2026, au lot `0w ter`, et la cause n'était pas la pente.** L'inventaire
+  a trouvé que ce contrôle refaisait le travail de ses voisins : le masque de tous les fichiers du
+  dépôt était calculé **dix fois** par passage du fichier, **quatre fois** dans ce seul contrôle, et
+  `git ls-files` lancé **huit fois** — mesuré par un mouchard, non compté à la main. Une seule
+  lecture partagée, un seul graphe : le corps du contrôle passe de **1 102 à 1 ms**, celui du
+  fichier entier de **2 934 à 406 ms** (÷7,2), et la marge la plus courte du fichier de **×4,54 à
+  ×11,76**. Le travail partagé reste **dans un corps** et non dans un crochet, pour que le tableau
+  continue de le voir : **le premier contrôle qui tourne paie**, et le sien s'améliore quand même
+  (×5,54 → ×12,69). **Ce que cela apprend sur la méthode** : une marge qui se resserre ne demande
+  pas d'abord une pente, elle demande qu'on lise **ce que le corps fait** — ici, trois fois la même
+  chose. Reste à voir ×2,91 et ×2,94 remonter sur le coureur Ubuntu à la prochaine course.
 
 ### 4.6 Garde-fous mécaniques plutôt que vigilance
 

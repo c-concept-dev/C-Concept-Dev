@@ -7,9 +7,13 @@ import { describe, expect, it } from "vitest";
 import {
   controlesQuiPeuventAtteindre,
   controlesSansGarde,
+  controlesSansGardeDeLaLecture,
   empreinteDuControle,
+  type LectureDuDepot,
+  lireLeDepot,
   nomsQuiAtteignentTesseract,
   racinesQuiEchouentSansTesseract,
+  type Source,
 } from "../src/garde-tesseract.js";
 
 /** Un contrôle qui appelle la reconnaissance doit porter sa garde (lot 0q).
@@ -43,22 +47,61 @@ import {
  *  avec l'empreinte du fichier mesuré. */
 
 const RACINE = fileURLToPath(new URL("../../..", import.meta.url));
-const suivis = (): readonly { readonly chemin: string; readonly contenu: string }[] =>
-  execFileSync("git", ["ls-files", "*.ts", "*.tsx"], { cwd: RACINE, encoding: "utf8" })
+
+/** Le dépôt listé **une seule fois pour tout ce fichier** : un seul `git ls-files`, pour les
+ *  sources comme pour les manifestes (lot `0w ter`).
+ *
+ *  Il y en avait **sept** par passage — trois pour les sources, quatre pour les manifestes, dont
+ *  deux dans le seul `reponses()`. Chacun est un processus lancé, et la réponse est la même. */
+let liste: readonly string[] | undefined;
+const listeDuDepot = (): readonly string[] =>
+  (liste ??= execFileSync("git", ["ls-files", "*.ts", "*.tsx", "*/package.json"], {
+    cwd: RACINE,
+    encoding: "utf8",
+  })
     .split("\n")
-    .filter((chemin) => chemin !== "" && !chemin.includes("/dist/"))
-    .map((chemin) => ({ chemin, contenu: readFileSync(join(RACINE, chemin), "utf8") }));
+    .filter((chemin) => chemin !== ""));
+
+/** Le témoin du plancher de la lecture : **le fichier de ce garde-fou lui-même**.
+ *
+ *  Un plancher sans chiffre, qui ne vieillit donc pas. Une lecture qui ne se contient pas
+ *  elle-même n'est pas une lecture du dépôt, et il faut que les trois contrôles qui en vivent
+ *  **tombent** — sans quoi « aucun contrôle accusé » serait vrai d'un dépôt vide. */
+const TEMOIN = "packages/banc/src/garde-tesseract.ts";
+const seContient = (sources: readonly Source[]): boolean => sources.some((source) => source.chemin === TEMOIN);
+
+let lues: readonly Source[] | undefined;
+const suivis = (): readonly Source[] => {
+  const sources = (lues ??= listeDuDepot()
+    .filter((chemin) => /\.tsx?$/u.test(chemin) && !chemin.includes("/dist/"))
+    .map((chemin) => ({ chemin, contenu: readFileSync(join(RACINE, chemin), "utf8") })));
+  if (!seContient(sources))
+    throw new Error(
+      `La lecture du dépôt ne se contient pas elle-même : « ${TEMOIN} » absent de ${sources.length} ` +
+        `fichier(s). Aucun jugement n'est porté sur une telle lecture.`,
+    );
+  return sources;
+};
+
+/** La lecture du dépôt, faite **une seule fois** et partagée par les trois contrôles qui en
+ *  vivent (lot `0w ter`). Le travail n'est pas déplacé dans un crochet : l'instrument des marges
+ *  chronomètre le **corps**, et un crochet ferait disparaître le coût du tableau sans le retirer
+ *  de la course. Le premier contrôle qui tourne paie donc, et son corps le dit. */
+let partagee: LectureDuDepot | undefined;
+const laLecture = (): LectureDuDepot => (partagee ??= lireLeDepot(suivis(), paquets()));
 
 /** La correspondance « nom de paquet → point d'entrée », **lue des `package.json`** du dépôt.
  *
  *  Neuf fichiers de contrôle atteignent la reconnaissance par `@lienotheque/lecteur-texte` : sans
  *  cette table, le garde-fou serait aveugle à neuf chemins sur lesquels la course est tombée. Elle
  *  est lue, jamais écrite ici — un nom de paquet ajouté demain n'a pas à passer par ce fichier. */
+let manifestes: ReadonlyMap<string, string> | undefined;
 const paquets = (): ReadonlyMap<string, string> => {
+  if (manifestes !== undefined) return manifestes;
   const table = new Map<string, string>();
-  for (const chemin of execFileSync("git", ["ls-files", "*/package.json"], { cwd: RACINE, encoding: "utf8" })
-    .split("\n")
-    .filter((un) => un !== "" && !un.includes("node_modules/"))) {
+  for (const chemin of listeDuDepot().filter(
+    (un) => un.endsWith("/package.json") && !un.includes("node_modules/"),
+  )) {
     const manifeste = JSON.parse(readFileSync(join(RACINE, chemin), "utf8")) as {
       name?: string;
       exports?: Record<string, string>;
@@ -68,6 +111,7 @@ const paquets = (): ReadonlyMap<string, string> => {
     const dossier = chemin.split("/").slice(0, -1).join("/");
     table.set(manifeste.name, `${dossier}/${point.replace(/^\.\//u, "")}`);
   }
+  manifestes = table;
   return table;
 };
 
@@ -104,8 +148,9 @@ const epinglesPourLAbsence = (): ReadonlySet<string> => {
   return chemins;
 };
 
+/** Les trois réponses recevables, sans la table des paquets : la lecture partagée la porte déjà,
+ *  et la redonner ici l'aurait fait relire pour rien (lot `0w ter`). */
 const reponses = () => ({
-  paquets: paquets(),
   epingles: epinglesPourLAbsence(),
   mesures: new Map(mesuresInscrites().controles.map((un) => [un.chemin, un.empreinte_sha256] as const)),
 });
@@ -477,8 +522,7 @@ describe("un contrôle qui appelle la reconnaissance porte sa garde (lot 0q)", (
 
   describe("sur le dépôt lui-même", () => {
     it("lit assez de noms pour que la mesure veuille dire quelque chose", () => {
-      const sources = suivis();
-      const racines = racinesQuiEchouentSansTesseract(sources);
+      const { racines, atteignent } = laLecture();
       expect(racines.size, "le dépôt lance Tesseract à des endroits connus").toBeGreaterThanOrEqual(3);
       expect(
         [...racines].some((nom) => nom.endsWith("#lireParOcr")),
@@ -489,7 +533,6 @@ describe("un contrôle qui appelle la reconnaissance porte sa garde (lot 0q)", (
         "la garde elle-même n'en est pas une",
       ).toBe(false);
 
-      const atteignent = nomsQuiAtteignentTesseract(sources, paquets());
       expect(
         [...atteignent].some((nom) => nom.endsWith("#executerTravail")),
         "la Porte atteint la reconnaissance, par deux étages d'appels",
@@ -499,7 +542,7 @@ describe("un contrôle qui appelle la reconnaissance porte sa garde (lot 0q)", (
     /** Le graphe sert d'abord à **réduire la question** : de deux cents fichiers de contrôle à la
      *  poignée qui doit répondre. Ce compte est écrit pour qu'un lecteur devenu aveugle se voie. */
     it("réduit le dépôt à la poignée de contrôles qui doivent répondre", () => {
-      const fichiers = new Set(controlesQuiPeuventAtteindre(suivis(), paquets()).map((un) => un.chemin));
+      const fichiers = new Set(laLecture().atteintes.map((un) => un.chemin));
       expect(fichiers.size, "aucun candidat : le graphe ne lit plus rien").toBeGreaterThanOrEqual(10);
       expect(fichiers.size, "tout le dépôt accusé : le graphe contamine").toBeLessThan(40);
       expect(
@@ -509,7 +552,15 @@ describe("un contrôle qui appelle la reconnaissance porte sa garde (lot 0q)", (
     });
 
     it("n'accuse aucun contrôle du dépôt", () => {
-      expect(controlesSansGarde(suivis(), reponses())).toEqual([]);
+      expect(controlesSansGardeDeLaLecture(laLecture(), reponses())).toEqual([]);
+    });
+
+    /** Le plancher de la lecture, éprouvé plutôt que seulement écrit : sans lui, « aucun contrôle
+     *  accusé » serait **vrai d'un dépôt vide**, et c'est le seul des trois contrôles de ce bloc
+     *  qu'un plancher de taille ne protégeait pas. */
+    it("ne juge rien d'une lecture qui ne se contient pas elle-même", () => {
+      expect(seContient([]), "une lecture vide ne porte pas le témoin").toBe(false);
+      expect(seContient(suivis()), "la lecture réelle porte le témoin").toBe(true);
     });
 
     it("n'inscrit aucune survie sans sa raison ni son empreinte", () => {
