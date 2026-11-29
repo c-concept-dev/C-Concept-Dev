@@ -1,5 +1,10 @@
 import { useState, type JSX } from "react";
-import type { DocumentSuspect, Doublons as DoublonsTrouves, ResteDeRetrait } from "@lienotheque/contrats";
+import type {
+  AccompagnementRestant,
+  DocumentSuspect,
+  Doublons as DoublonsTrouves,
+  ResteDeRetrait,
+} from "@lienotheque/contrats";
 import { Bouton, FilAriane, Icone } from "../composants/index.js";
 import "./Doublons.css";
 
@@ -48,6 +53,16 @@ type Props = {
    *  versions actives, et le document vient précisément d'en sortir. Ce qui reste sur le disque
    *  serait donc invisible par construction, et personne ne pourrait le réparer. */
   readonly restes?: readonly ResteDeRetrait[] | undefined;
+  /** Les fichiers d'accompagnement que le document laisse derrière lui (lot `0z duodecies`).
+   *
+   *  **Ils ne sont pas des restes**, et l'écran ne les dit donc pas de la même façon : rien n'a
+   *  échoué, et ils n'ont jamais été visés. Mais les taire les rendrait introuvables — un média se
+   *  retrouve par le groupe de dépôt que ses travaux réclament, et les travaux de ce document
+   *  viennent de partir. C'est ici, et seulement ici, qu'ils existent encore pour quelqu'un. */
+  readonly accompagnements?: readonly AccompagnementRestant[] | undefined;
+  /** Pourquoi l'inventaire des accompagnements n'a pas pu être lu. Dit, plutôt que laissé passer
+   *  pour « rien n'est resté » : une liste vide et une ignorance ne sont pas la même chose. */
+  readonly inventaireIllisible?: string | undefined;
 };
 
 /** Un poids que l'on lit. Les octets bruts d'un livre ne disent rien à personne. */
@@ -109,6 +124,8 @@ export function Doublons({
   echec,
   retire,
   restes,
+  accompagnements,
+  inventaireIllisible,
 }: Props): JSX.Element {
   // Un seul document armé à la fois : deux boutons « Confirmer » côte à côte invitent à se
   // tromper, et ce sont justement des documents qui se ressemblent.
@@ -165,6 +182,38 @@ export function Doublons({
             ))}
           </ul>
         </section>
+      )}
+
+      {accompagnements === undefined || accompagnements.length === 0 ? null : (
+        <section className="ln-doublons__accompagnements">
+          <p className="ln-doublons__fait" role="status">
+            <Icone nom="audio" />
+            {accompagnements.length === 1
+              ? "Un fichier d’accompagnement reste dans la bibliothèque\u00a0:"
+              : `${accompagnements.length} fichiers d’accompagnement restent dans la bibliothèque\u00a0:`}
+          </p>
+          <ul className="ln-doublons__restes-liste">
+            {accompagnements.map((fichier) => (
+              <li key={fichier.chemin}>
+                {fichier.nom}
+                <code className="ln-doublons__reste-chemin">{fichier.chemin}</code>
+              </li>
+            ))}
+          </ul>
+          <p className="ln-doublons__propos">
+            Ces fichiers accompagnaient le document — des enregistrements, des images. Plus aucun autre document ne
+            les réclame, et <strong>Liénothèque ne les retire pas d’elle-même</strong>&nbsp;: à vous de décider ce
+            qu’ils deviennent.
+          </p>
+        </section>
+      )}
+
+      {inventaireIllisible === undefined ? null : (
+        <p className="ln-doublons__echec" role="alert">
+          <Icone nom="alerte" />
+          Des fichiers d’accompagnement peuvent être restés&nbsp;: leur inventaire n’a pas pu être lu, et on ne peut
+          donc pas les nommer. {inventaireIllisible}
+        </p>
       )}
 
       {trouves === undefined ? null : trouves.groupes.length === 0 ? (

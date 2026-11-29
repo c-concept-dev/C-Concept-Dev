@@ -388,7 +388,7 @@ export type Doublons = z.infer<typeof Doublons>;
  *  que l'hôte avait **voulu** faire ; ce qui restait sur le disque n'était nommé nulle part et
  *  aucun écran ne pouvait l'atteindre, puisque les écrans lisent la table des versions actives.
  *
- *  `quoi` est une liste fermée, et c'est voulu : ce sont les cinq seules choses qu'un retrait
+ *  `quoi` est une liste fermée, et c'est voulu : ce sont les six seules choses qu'un retrait
  *  touche, et un vocabulaire qui dérive au fil des versions ne se compare plus d'une fois à
  *  l'autre. Le texte est celui de l'écran — c'est ce qui se lit, pas un code à traduire. */
 export const ResteDeRetrait = z
@@ -399,6 +399,7 @@ export const ResteDeRetrait = z
       "un fichier de travail",
       "le classement",
       "la source",
+      "les pages tournées à la main",
     ]),
     chemin: z.string().min(1),
     cause: z.string().min(1),
@@ -421,6 +422,19 @@ export type ResteDeRetrait = z.infer<typeof ResteDeRetrait>;
  *  `travauxIllisibles` est une mesure, pas un reste : un fichier de travail que l'hôte n'a pas pu
  *  lire a pu désigner une version de ce document, et cette version n'a donc pas été cherchée.
  *  Le taire ferait passer le retrait pour complet. */
+/** Un fichier d'accompagnement resté dans la bibliothèque après le retrait d'un document.
+ *
+ *  Son **nom d'origine**, parce que c'est le seul mot sous lequel quelqu'un le reconnaît : une
+ *  empreinte de soixante-quatre caractères ne se lit pas. Et son **chemin**, pour la raison qui
+ *  fait qu'un reste porte le sien — personne ne va voir ce qu'il ne sait pas situer. */
+export const AccompagnementRestant = z
+  .object({
+    nom: z.string().min(1),
+    chemin: z.string().min(1),
+  })
+  .strict();
+export type AccompagnementRestant = z.infer<typeof AccompagnementRestant>;
+
 export const RetraitDeDocument = z
   .object({
     versions: z.number().int().nonnegative(),
@@ -431,6 +445,20 @@ export const RetraitDeDocument = z
     travauxIllisibles: z.number().int().nonnegative().default(0),
     /** Ce qui n'a pas pu être emporté, nommé un par un. Vide quand tout est parti. */
     restes: z.array(ResteDeRetrait).default([]),
+    /** Les fichiers d'accompagnement que le document laisse derrière lui, et que plus aucun
+     *  groupe de dépôt ne revendique (lot `0z duodecies`, dette D34).
+     *
+     *  **Ce ne sont pas des restes** : un reste est un échec d'effacement, ceux-ci n'ont jamais
+     *  été visés. Un média n'appartient pas à un document mais à un groupe de dépôt, parfois
+     *  partagé, et l'effacer d'office retirerait la chose d'un autre. Les taire, en revanche, les
+     *  rendrait introuvables : les lecteurs de l'inventaire se bornent tous par un groupe que les
+     *  travaux revendiquent, et les travaux de ce document viennent de partir. */
+    accompagnementsRestants: z.array(AccompagnementRestant).default([]),
+    /** Pourquoi l'inventaire des accompagnements n'a pas pu être lu, quand c'est arrivé.
+     *
+     *  Même raison que `travauxIllisibles` : un inventaire abîmé ne refuse pas le retrait d'un
+     *  document, mais une liste vide ferait passer « je ne sais pas » pour « rien n'est resté ». */
+    inventaireIllisible: z.string().min(1).optional(),
   })
   .strict();
 export type RetraitDeDocument = z.infer<typeof RetraitDeDocument>;

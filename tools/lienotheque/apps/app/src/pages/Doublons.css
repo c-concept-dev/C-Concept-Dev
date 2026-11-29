@@ -93,6 +93,17 @@
   color: var(--ln-avertissement, var(--ln-accent));
 }
 
+/* Deux blocs qui se lisent de la même façon, et qui ne disent pas la même chose : ce qu'un
+   retrait n'a pas pu emporter, et ce qu'il a laissé exprès. Même liste, même chemin recopiable ;
+   seule l'icône et le rôle diffèrent, parce qu'un accompagnement resté n'est pas une panne.
+   Elles s'empilent, là où l'aînée n'avait aucun style et serrait ses lignes. */
+.ln-doublons__accompagnements,
+.ln-doublons__restes {
+  display: grid;
+  gap: calc(var(--ln-grid) * 0.75);
+  justify-items: start;
+}
+
 /* Ce qu'un retrait n'a pas pu emporter (lot `0z decies`).
  *
  * Le chemin se recopie : c'est le seul moyen de retrouver ce qui est resté, puisque aucun écran

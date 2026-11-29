@@ -22,7 +22,16 @@
 //!
 //! **Une source sans pointeur n'est pas forcément orpheline** : un média déposé — un fichier
 //! sonore qui accompagne un livre — reçoit une source et une entrée dans `base/medias.json`,
-//! sans travail ni pointeur. Le relevé les écarte donc, et dit combien il en a écartés.
+//! sans travail ni pointeur. Le relevé les écarte donc du compte des orphelins.
+//!
+//! ## Il les écarte désormais **en deux tas** (lot `0z duodecies`)
+//!
+//! Les écarter tous ensemble effaçait la seule distinction qui compte. Un accompagnement se
+//! retrouve par le **groupe de dépôt** que les travaux d'un document réclament ; quand ce document
+//! est retiré, ses travaux partent, et plus aucun groupe ne réclame ses médias. Ils ne sont alors
+//! nommés nulle part : ni par l'écran des doublons, ni par le catalogue, ni par ce relevé, qui les
+//! comptait avec les autres. Mesuré en lecture seule sur une bibliothèque réelle de 250 documents :
+//! 113 sont **seuls** à revendiquer leur groupe, pour 85,0 Mo de médiane et jusqu'à 183,1 Mo.
 
 use lienotheque_bureau::{apercus_de, depot::Depot};
 use std::{
@@ -37,7 +46,30 @@ struct Orphelins {
     derives: Vec<PathBuf>,
     versions: Vec<PathBuf>,
     sources: Vec<PathBuf>,
-    medias_ecartes: usize,
+    /// Les accompagnements qu'un groupe de dépôt vivant réclame encore : écartés à bon droit.
+    medias_revendiques: usize,
+    /// Ceux que **plus aucun groupe** ne réclame, avec leur nom d'origine et leur chemin. C'est
+    /// le seul endroit d'où ils se nomment encore.
+    medias_sans_groupe: Vec<(String, PathBuf)>,
+}
+
+/// Les groupes de dépôt que les travaux de cette bibliothèque réclament encore.
+///
+/// Un média **porte** ses groupes, mais seul un travail les **réclame** : c'est par là que les
+/// trois lecteurs de l'inventaire le retrouvent, et un groupe que plus aucun travail ne nomme
+/// rend ses médias inatteignables.
+fn groupes_vivants(depot: &Depot) -> BTreeSet<String> {
+    let mut groupes: BTreeSet<String> = BTreeSet::new();
+    if let Ok(entrees) = fs::read_dir(depot.travaux()) {
+        for entree in entrees.flatten() {
+            let Ok(texte) = fs::read_to_string(entree.path()) else { continue };
+            let Ok(lu) = serde_json::from_str::<serde_json::Value>(&texte) else { continue };
+            if let Some(liste) = lu["sujet"]["provenances_medias"].as_array() {
+                groupes.extend(liste.iter().filter_map(|valeur| valeur.as_str()).map(str::to_owned));
+            }
+        }
+    }
+    groupes
 }
 
 /// Les noms de version que la bibliothèque **revendique** : par un pointeur actif, ou par un
@@ -77,12 +109,9 @@ fn noms_des_entrees(dossier: &Path) -> Vec<(String, PathBuf)> {
 fn relever(depot: &Depot) -> Orphelins {
     let revendiquees = versions_revendiquees(depot);
     let actives = depot.actives().unwrap_or_default();
-    let medias: BTreeSet<String> = depot
-        .medias()
-        .unwrap_or_default()
-        .into_iter()
-        .map(|media| media.empreinte)
-        .collect();
+    let vivants = groupes_vivants(depot);
+    let inventaire = depot.medias().unwrap_or_default();
+    let medias: BTreeSet<String> = inventaire.iter().map(|media| media.empreinte.clone()).collect();
 
     let derives = noms_des_entrees(&depot.racine().join(lienotheque_bureau::depot::DERIVES))
         .into_iter()
@@ -98,7 +127,8 @@ fn relever(depot: &Depot) -> Orphelins {
 
     // Les sources sont rangées par paliers de deux caractères : on descend d'un cran.
     let mut sources: Vec<PathBuf> = Vec::new();
-    let mut medias_ecartes = 0;
+    let mut medias_revendiques = 0;
+    let mut medias_sans_groupe: Vec<(String, PathBuf)> = Vec::new();
     let paliers = noms_des_entrees(&depot.racine().join(lienotheque_bureau::depot::SOURCES));
     for (_, palier) in paliers {
         if !palier.is_dir() {
@@ -109,14 +139,23 @@ fn relever(depot: &Depot) -> Orphelins {
                 continue;
             }
             if medias.contains(&empreinte) {
-                medias_ecartes += 1;
+                let connu = inventaire.iter().find(|media| media.empreinte == empreinte);
+                let reclame = connu
+                    .is_some_and(|media| media.provenances.iter().any(|groupe| vivants.contains(groupe)));
+                if reclame {
+                    medias_revendiques += 1;
+                } else {
+                    let nom = connu.map_or_else(|| empreinte.clone(), |media| media.nom.clone());
+                    medias_sans_groupe.push((nom, chemin));
+                }
                 continue;
             }
             sources.push(chemin);
         }
     }
 
-    Orphelins { derives, versions, sources, medias_ecartes }
+    medias_sans_groupe.sort();
+    Orphelins { derives, versions, sources, medias_revendiques, medias_sans_groupe }
 }
 
 fn dire(titre: &str, chemins: &[PathBuf]) {
@@ -176,6 +215,22 @@ fn main() -> ExitCode {
     }
 
     println!("Travaux illisibles ou abîmés : {}", retrait.travaux_illisibles);
+    match &retrait.inventaire_illisible {
+        Some(cause) => println!("Inventaire des accompagnements illisible, on ne peut nommer personne : {cause}"),
+        None if retrait.accompagnements_restants.is_empty() => {
+            println!("Aucun accompagnement laissé derrière lui.");
+        }
+        None => {
+            println!(
+                "\n{} fichier(s) d'accompagnement restent dans la bibliothèque (voulu : un média \
+                 appartient à son groupe de dépôt, pas au document) :",
+                retrait.accompagnements_restants.len(),
+            );
+            for reste in &retrait.accompagnements_restants {
+                println!("  {} — {}", reste.nom, reste.chemin.display());
+            }
+        }
+    }
     if retrait.restes.is_empty() {
         println!("Rien n'a résisté.");
     } else {
@@ -205,11 +260,26 @@ fn main() -> ExitCode {
     dire("dossiers de dérivés", &orphelins.derives);
     dire("enregistrements de version", &orphelins.versions);
     dire("sources", &orphelins.sources);
-    if orphelins.medias_ecartes > 0 {
+    if orphelins.medias_sans_groupe.is_empty() {
+        println!("  accompagnements que plus aucun groupe de dépôt ne réclame : aucun");
+    } else {
+        let octets: u64 = orphelins
+            .medias_sans_groupe
+            .iter()
+            .filter_map(|(_, chemin)| fs::metadata(chemin).ok().map(|faits| faits.len()))
+            .sum();
         println!(
-            "  {} source(s) de média écartée(s) : un média déposé n'a pas de pointeur, et ce n'est pas un orphelin",
-            orphelins.medias_ecartes,
+            "  accompagnements que plus aucun groupe de dépôt ne réclame : {} ({:.1} Mo)",
+            orphelins.medias_sans_groupe.len(),
+            octets as f64 / 1024.0 / 1024.0,
         );
+        for (nom, chemin) in &orphelins.medias_sans_groupe {
+            println!("    {nom} — {}", chemin.display());
+        }
     }
+    println!(
+        "  accompagnements qu'un groupe vivant réclame encore : {} (écartés à bon droit)",
+        orphelins.medias_revendiques,
+    );
     ExitCode::SUCCESS
 }

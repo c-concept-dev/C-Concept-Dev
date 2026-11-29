@@ -875,18 +875,26 @@ fn doublons_de_bibliotheque(racine: String) -> Result<serde_json::Value, String>
 /// cette source. Ce qui n'a pas pu partir est **nommé** dans le compte rendu plutôt qu'avalé
 /// (lot `0z decies`).
 ///
-/// **Une empreinte que la bibliothèque ne connaît pas n'est pas une panne**, et son message ne se
-/// préfixe donc pas : « Retrait impossible : ce document n'est pas dans la bibliothèque » ferait
-/// croire à un empêchement technique, là où la phrase seule dit exactement ce qui se passe. Le
-/// texte vient du dépôt, pour qu'il n'en existe qu'un.
+/// **Deux refus ne sont pas des pannes**, et leur message ne se préfixe donc pas. « Retrait
+/// impossible : ce document n'est pas dans la bibliothèque » ferait croire à un empêchement
+/// technique, là où la phrase seule dit exactement ce qui se passe ; de même pour une empreinte
+/// qui désigne un fichier d'accompagnement et non un document (lot `0z duodecies`). Les deux
+/// textes viennent du dépôt, pour qu'il n'en existe qu'un de chaque.
 #[tauri::command]
 fn retirer_document(racine: String, empreinte: String) -> Result<serde_json::Value, String> {
     // L'empreinte vient de l'interface : elle se valide AVANT de ranger ou de découper (dette D31).
     depot::empreinte_de_document(&empreinte, "la demande de l'interface").map_err(|e| e.to_string())?;
     let depot = depot::Depot::ouvrir(&racine).map_err(|e| format!("Bibliothèque introuvable : {e}"))?;
     let retrait = depot.retirer_document(&empreinte).map_err(|souci| {
-        if souci.kind() == std::io::ErrorKind::NotFound && souci.to_string() == depot::ABSENT_DE_LA_BIBLIOTHEQUE {
-            souci.to_string()
+        let dit = souci.to_string();
+        // Le refus du média porte le nom du fichier : on reconnaît donc le **début** de sa
+        // phrase, la part que le dépôt tient dans une constante. Un `==` ici ne marcherait
+        // jamais, et le refus arriverait à l'écran déguisé en panne.
+        let absent = souci.kind() == std::io::ErrorKind::NotFound && dit == depot::ABSENT_DE_LA_BIBLIOTHEQUE;
+        let accompagnement = souci.kind() == std::io::ErrorKind::InvalidInput
+            && dit.starts_with(depot::ACCOMPAGNEMENT_PAS_UN_DOCUMENT);
+        if absent || accompagnement {
+            dit
         } else {
             format!("Retrait impossible : {souci}")
         }

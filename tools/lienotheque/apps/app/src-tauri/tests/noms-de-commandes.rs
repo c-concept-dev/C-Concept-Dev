@@ -169,6 +169,8 @@ fn un_retrait_sans_source_omet_la_clef_plutot_que_de_la_mettre_nulle() {
         source: None,
         travaux_illisibles: 0,
         restes: Vec::new(),
+        accompagnements_restants: Vec::new(),
+        inventaire_illisible: None,
     })
     .expect("sérialisé");
     assert!(rendu.get("source").is_none(), "une source absente ne doit pas voyager comme un nul");
@@ -179,6 +181,8 @@ fn un_retrait_sans_source_omet_la_clef_plutot_que_de_la_mettre_nulle() {
         source: Some(std::path::PathBuf::from("/Users/quelqu-un/.Trash/un-recit.pdf")),
         travaux_illisibles: 0,
         restes: Vec::new(),
+        accompagnements_restants: Vec::new(),
+        inventaire_illisible: None,
     })
     .expect("sérialisé");
     assert_eq!(avec["source"].as_str(), Some("/Users/quelqu-un/.Trash/un-recit.pdf"));
@@ -191,7 +195,7 @@ fn un_retrait_sans_source_omet_la_clef_plutot_que_de_la_mettre_nulle() {
 /// le retrait, donc sans moyen de le redire. C'est la même raison que l'omission ci-dessus.
 #[test]
 fn un_reste_voyage_sous_les_noms_du_contrat() {
-    use lienotheque_bureau::depot::{ResteDeRetrait, RetraitDeDocument};
+    use lienotheque_bureau::depot::{AccompagnementRestant, ResteDeRetrait, RetraitDeDocument};
 
     let rendu = serde_json::to_value(RetraitDeDocument {
         versions: 0,
@@ -203,16 +207,46 @@ fn un_reste_voyage_sous_les_noms_du_contrat() {
             chemin: std::path::PathBuf::from("/Bibliotheque/derives/v3"),
             cause: "Permission denied (os error 13)".to_owned(),
         }],
+        accompagnements_restants: vec![AccompagnementRestant {
+            nom: "Piste 01.mp3".to_owned(),
+            chemin: std::path::PathBuf::from("/Bibliotheque/sources/aa/aaa.mp3"),
+        }],
+        inventaire_illisible: None,
     })
     .expect("sérialisé");
 
     let mut champs: Vec<&String> = rendu.as_object().expect("un objet").keys().collect();
     champs.sort();
-    assert_eq!(champs, vec!["restes", "travaux", "travauxIllisibles", "versions"]);
+    assert_eq!(
+        champs,
+        vec!["accompagnementsRestants", "restes", "travaux", "travauxIllisibles", "versions"],
+        "un inventaire lisible n'envoie pas de cause : `inventaireIllisible` est omis, comme `source`",
+    );
+
+    let mut laisses: Vec<&String> =
+        rendu["accompagnementsRestants"][0].as_object().expect("un objet").keys().collect();
+    laisses.sort();
+    assert_eq!(laisses, vec!["chemin", "nom"]);
+    assert_eq!(rendu["accompagnementsRestants"][0]["nom"].as_str(), Some("Piste 01.mp3"));
 
     let mut dedans: Vec<&String> = rendu["restes"][0].as_object().expect("un objet").keys().collect();
     dedans.sort();
     assert_eq!(dedans, vec!["cause", "chemin", "quoi"]);
     assert_eq!(rendu["restes"][0]["chemin"].as_str(), Some("/Bibliotheque/derives/v3"));
     assert_eq!(rendu["travauxIllisibles"].as_u64(), Some(2));
+
+    // **L'ignorance voyage sous son nom.** Un inventaire qu'on n'a pas pu lire ne doit pas se
+    // présenter comme une liste vide : c'est la différence entre « rien n'est resté » et « je ne
+    // sais pas », et c'est elle que tout ce compte rendu existe pour tenir.
+    let muet = serde_json::to_value(RetraitDeDocument {
+        versions: 1,
+        travaux: 1,
+        source: None,
+        travaux_illisibles: 0,
+        restes: Vec::new(),
+        accompagnements_restants: Vec::new(),
+        inventaire_illisible: Some("expected value at line 1 column 3".to_owned()),
+    })
+    .expect("sérialisé");
+    assert_eq!(muet["inventaireIllisible"].as_str(), Some("expected value at line 1 column 3"));
 }

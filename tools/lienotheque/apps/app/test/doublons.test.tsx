@@ -226,6 +226,84 @@ describe("ce qui se trouve deux fois (HER-08)", () => {
     expect(screen.queryByText(/Document retiré/), "rien n’a été retiré : ne pas le dire").toBeNull();
   });
 
+  /** **Ce qu'un retrait laisse exprès est nommé, et ce n'est pas un reste** (HER-07, lot
+   *  `0z duodecies`).
+   *
+   *  Un média n'appartient pas à un document mais à un groupe de dépôt, parfois partagé :
+   *  l'effacer d'office retirerait la chose d'un autre. Mais c'est par ce groupe, que les travaux
+   *  du document réclamaient, que les lecteurs de l'inventaire le retrouvent — et ces travaux
+   *  viennent de partir. Cet écran est le seul endroit d'où il se nomme encore. */
+  it("HER-07 : il nomme les fichiers d’accompagnement restés, avec leurs noms et leurs chemins", () => {
+    render(
+      <Doublons
+        nom="Ma bibliothèque"
+        onChercher={vi.fn()}
+        onRetirer={vi.fn()}
+        onRetour={vi.fn()}
+        retire="Document retiré. Sa source est à la corbeille, d’où vous pouvez la ressortir."
+        accompagnements={[
+          { nom: "Piste 01.mp3", chemin: "/B/sources/aa/aaa.mp3" },
+          { nom: "Piste 02.mp3", chemin: "/B/sources/bb/bbb.mp3" },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/2 fichiers d’accompagnement restent dans la bibliothèque/)).toBeTruthy();
+    expect(screen.getByText("Piste 01.mp3")).toBeTruthy();
+    expect(screen.getByText("/B/sources/bb/bbb.mp3")).toBeTruthy();
+    // **Ce n'est pas une panne** : rien n'a échoué, et l'annoncer comme une alerte apprendrait à
+    // ignorer les alertes. Le bloc des restes, lui, en est une.
+    expect(screen.queryByRole("alert"), "un accompagnement resté n’est pas un échec").toBeNull();
+    expect(screen.queryByText(/n’a pas pu être effacé/)).toBeNull();
+  });
+
+  it("HER-07 : un seul accompagnement resté se dit au singulier", () => {
+    render(
+      <Doublons
+        nom="Ma bibliothèque"
+        onChercher={vi.fn()}
+        onRetirer={vi.fn()}
+        onRetour={vi.fn()}
+        retire="Document retiré de la bibliothèque."
+        accompagnements={[{ nom: "Piste unique.mp3", chemin: "/B/sources/aa/aaa.mp3" }]}
+      />,
+    );
+    expect(screen.getByText(/Un fichier d’accompagnement reste dans la bibliothèque/)).toBeTruthy();
+  });
+
+  /** Un retrait qui n'a rien laissé derrière lui n'ouvre pas un bloc vide — même raison que pour
+   *  les restes : « rien ne reste » se dit en ne disant rien. */
+  it("HER-07 : un retrait qui n’a laissé aucun accompagnement n’en annonce aucun", () => {
+    render(
+      <Doublons
+        nom="Ma bibliothèque"
+        onChercher={vi.fn()}
+        onRetirer={vi.fn()}
+        onRetour={vi.fn()}
+        retire="Document retiré de la bibliothèque."
+        accompagnements={[]}
+      />,
+    );
+    expect(screen.queryByText(/accompagnement/)).toBeNull();
+  });
+
+  /** **« Je ne sais pas » n'est pas « rien n'est resté ».** L'inventaire illisible se dit, et
+   *  celui-là est bien une alerte : la personne ne peut pas savoir ce qui est resté. */
+  it("HER-07 : un inventaire illisible se dit, au lieu de passer pour une liste vide", () => {
+    render(
+      <Doublons
+        nom="Ma bibliothèque"
+        onChercher={vi.fn()}
+        onRetirer={vi.fn()}
+        onRetour={vi.fn()}
+        retire="Document retiré de la bibliothèque."
+        inventaireIllisible="expected value at line 1 column 3"
+      />,
+    );
+    const alerte = screen.getByRole("alert");
+    expect(alerte).toHaveTextContent(/leur inventaire n’a pas pu être lu/);
+    expect(alerte).toHaveTextContent("expected value at line 1 column 3");
+  });
+
   /** Pendant une recherche de dix secondes, le bouton ne doit pas se représenter comme prêt. */
   it("HER-08 : pendant la recherche, le bouton dit ce qui se passe et ne se represse pas", () => {
     render(

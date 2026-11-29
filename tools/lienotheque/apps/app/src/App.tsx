@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "rea
 import type {
   CasDouteux,
   ArriveeDeFichiers,
+  AccompagnementRestant,
   ApercuDocument,
   ClassementLocal,
   DescriptionBibliotheque,
@@ -306,6 +307,11 @@ export function App(): JSX.Element {
     /** Ce qu'un retrait n'a pas pu emporter. Vide n'est pas la même chose qu'absent : absent veut
      *  dire qu'aucun retrait n'a eu lieu. */
     readonly restes?: readonly ResteDeRetrait[];
+    /** Ce que le retrait a laissé exprès : les fichiers d'accompagnement que plus aucun groupe de
+     *  dépôt ne revendique (lot `0z duodecies`). */
+    readonly accompagnements?: readonly AccompagnementRestant[];
+    /** Pourquoi leur inventaire n'a pas pu être lu, quand c'est arrivé. */
+    readonly inventaireIllisible?: string;
   }>({ occupe: false });
 
   /** Combien de fois on a demandé à relire la bibliothèque pour une raison qui n'est pas un
@@ -376,6 +382,8 @@ export function App(): JSX.Element {
         occupe: false,
         retire: dit,
         restes: compte.restes,
+        accompagnements: compte.accompagnementsRestants,
+        ...(compte.inventaireIllisible === undefined ? {} : { inventaireIllisible: compte.inventaireIllisible }),
         ...(avant.trouves === undefined
           ? {}
           : {
@@ -1257,6 +1265,8 @@ export function App(): JSX.Element {
           {...(doublons.echec === undefined ? {} : { echec: doublons.echec })}
           {...(doublons.retire === undefined ? {} : { retire: doublons.retire })}
           {...(doublons.restes === undefined ? {} : { restes: doublons.restes })}
+          {...(doublons.accompagnements === undefined ? {} : { accompagnements: doublons.accompagnements })}
+          {...(doublons.inventaireIllisible === undefined ? {} : { inventaireIllisible: doublons.inventaireIllisible })}
           occupe={doublons.occupe}
         />
       );

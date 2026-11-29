@@ -54,6 +54,28 @@ pub struct RetraitDeDocument {
     pub travaux_illisibles: usize,
     /// Ce que le retrait n'a pas pu emporter, nommé un par un. Vide quand tout est parti.
     pub restes: Vec<ResteDeRetrait>,
+    /// Les fichiers d'accompagnement que le document laisse derrière lui, et que plus aucun
+    /// groupe de dépôt ne revendique (lot `0z duodecies`, dette D34).
+    ///
+    /// **Ce ne sont pas des restes**, et ils n'en portent donc pas la forme : un reste est un
+    /// échec d'effacement, ceux-ci n'ont jamais été visés. Un média n'appartient pas à un
+    /// document — il appartient à un **groupe de dépôt**, parfois partagé — et l'effacer d'office
+    /// retirerait la chose d'un autre. Mais le taire les rend **introuvables** : les trois
+    /// lecteurs de l'inventaire se bornent tous par un groupe que les travaux revendiquent, et
+    /// les travaux de ce document viennent de partir. Mesuré en lecture seule sur une
+    /// bibliothèque réelle de 250 documents : 113 d'entre eux sont **seuls** à revendiquer leur
+    /// groupe, et en retirer un laisserait 85,0 Mo de médiane — jusqu'à 183,1 Mo pour 25
+    /// fichiers — que plus rien ne nommerait.
+    #[serde(rename = "accompagnementsRestants")]
+    pub accompagnements_restants: Vec<AccompagnementRestant>,
+    /// Pourquoi l'inventaire des accompagnements n'a pas pu être lu, quand c'est arrivé.
+    ///
+    /// Même raison que `travaux_illisibles`, et même forme. Un inventaire abîmé ne refuse pas le
+    /// retrait d'un document — ce serait rendre une bibliothèque entière inretirable pour un
+    /// fichier annexe —, mais rendre une liste vide ferait passer « je ne sais pas » pour « rien
+    /// n'est resté », qui est l'erreur que tout ce compte rendu existe pour empêcher.
+    #[serde(rename = "inventaireIllisible", skip_serializing_if = "Option::is_none")]
+    pub inventaire_illisible: Option<String>,
 }
 
 /// Un élément qu'un retrait n'a pas pu emporter : ce qu'il est, où il est, et pourquoi.
@@ -73,13 +95,25 @@ impl ResteDeRetrait {
     }
 }
 
-/// Les cinq choses qu'un retrait touche, telles que le contrat les énumère. Un contrôle compare
-/// ces cinq textes à ceux du contrat : deux vocabulaires qui dérivent ne se comparent plus.
+/// Un fichier d'accompagnement resté dans la bibliothèque après le retrait d'un document.
+///
+/// Son **nom d'origine** parce que c'est le seul mot sous lequel quelqu'un le reconnaît — une
+/// empreinte de soixante-quatre caractères ne se lit pas —, et son **chemin** pour la même raison
+/// qu'un reste porte le sien : personne ne peut aller voir ce qu'il ne sait pas situer.
+#[derive(Debug, Serialize)]
+pub struct AccompagnementRestant {
+    pub nom: String,
+    pub chemin: PathBuf,
+}
+
+/// Les six choses qu'un retrait touche, telles que le contrat les énumère. Un contrôle compare
+/// ces six textes à ceux du contrat : deux vocabulaires qui dérivent ne se comparent plus.
 const RESTE_IMAGES: &str = "les images de page";
 const RESTE_VERSION: &str = "l'enregistrement de version";
 const RESTE_TRAVAIL: &str = "un fichier de travail";
 const RESTE_CLASSEMENT: &str = "le classement";
 const RESTE_SOURCE: &str = "la source";
+const RESTE_ROTATIONS: &str = "les pages tournées à la main";
 
 /// La phrase affichée quand l’empreinte demandée n’est connue de rien : ni pointeur, ni travail,
 /// ni classement, ni source.
@@ -88,6 +122,22 @@ const RESTE_SOURCE: &str = "la source";
 /// « Retrait impossible : » qui ferait croire à une panne de la bibliothèque. Et un contrôle la
 /// compare au texte de l’écran : une phrase écrite deux fois finit toujours par différer.
 pub const ABSENT_DE_LA_BIBLIOTHEQUE: &str = "Ce document n’est pas dans la bibliothèque.";
+
+/// Le **début** de la phrase affichée quand l’empreinte demandée désigne un fichier
+/// d’accompagnement — un enregistrement sonore, une image — et non un document.
+///
+/// **Elle refuse avant d’écrire, et c’est tout le point.** Un média déposé reçoit une source et
+/// une entrée d’inventaire, sans pointeur ni travail : passé à `retirer_document`, il n’avait donc
+/// rien à perdre — sauf que l’étape de la source le retrouvait par son nom de fichier et
+/// **l’envoyait à la corbeille**, tandis que l’inventaire continuait de le nommer et que le
+/// serveur ANC-05 résolvait encore son chemin. L’écran annonçait « Document retiré ».
+///
+/// Elle est **publique** pour la même raison que la précédente : l’hôte la reconnaît afin de ne
+/// pas la préfixer d’un « Retrait impossible : » qui ferait croire à une panne, et un contrôle
+/// vérifie que l’hôte la **nomme** au lieu de la recopier. Le nom du fichier la complète, d’où
+/// l’on n’en tient que le début : c’est la part qui ne change pas.
+pub const ACCOMPAGNEMENT_PAS_UN_DOCUMENT: &str =
+    "Cette empreinte désigne un fichier d’accompagnement, pas un document";
 
 /// « Ce qui n'est plus là est parti. »
 ///
@@ -568,12 +618,37 @@ impl Depot {
     /// En oublier un laisse une bibliothèque qui se contredit : un pointeur vers une version
     /// effacée, ou une source que plus rien ne nomme.
     ///
-    /// **Ce que ce retrait ne touche pas, et ce n'est pas le même cas pour les deux.** Les
-    /// décisions prises sur un document — `base/decisions.json` — lui **survivent à dessein**
-    /// (UX-03, SYN-07) : ce sont des jugements humains, et un document redéposé retrouve les
-    /// siens au lieu de les redemander. Les rotations manuelles (`base/rotations-pages.json`) et
-    /// l'inventaire des médias (`base/medias.json`), eux, restent sans que personne l'ait
-    /// décidé : c'est une dette nommée, non un choix.
+    /// **Ce que ce retrait ne touche pas — trois tables, trois raisons** (lot `0z duodecies`,
+    /// dette D34, décision de Christophe du 29 novembre 2026).
+    ///
+    /// Les **décisions** prises sur un document — `base/decisions.json` — lui **survivent à
+    /// dessein** (UX-03, SYN-07) : ce sont des jugements humains, et un document redéposé
+    /// retrouve les siens au lieu de les redemander. Ce choix n'est plus une phrase : deux
+    /// contrôles le tiennent, l'un qui décide, retire et relit, l'autre qui vérifie que le corps
+    /// de cette fonction ne nomme **jamais** `DECISIONS`.
+    ///
+    /// Les **rotations manuelles** (`base/rotations-pages.json`) partent **avec le document**.
+    /// Elles sont rangées par empreinte et par **rang de page logique**, sans version ni compte de
+    /// pages : au redépôt du même fichier avec une manière de lire qui découpe les doubles pages,
+    /// chaque quart de tour tomberait sur une autre page, en silence, et rien dans la table ne
+    /// permettrait de s'en apercevoir. Les garder était un pari sur l'identité de la pagination
+    /// que rien ne vérifiait. Et une rotation n'est pas un jugement sur le contenu, contrairement
+    /// à une décision : c'est une correction d'affichage attachée à la pagination, c'est-à-dire
+    /// précisément à ce qui change.
+    ///
+    /// L'**inventaire des accompagnements** (`base/medias.json`) reste, et c'est voulu : un média
+    /// n'appartient pas à un document mais à un **groupe de dépôt**, parfois partagé. Ce qui
+    /// change, c'est qu'il ne reste plus muet — le compte rendu nomme les accompagnements que
+    /// plus aucun groupe ne revendique.
+    ///
+    /// ## Elle refuse un fichier d'accompagnement
+    ///
+    /// Un média n'a ni pointeur ni travail : passé ici, il n'avait rien à perdre — sauf sa source,
+    /// que l'étape de la source retrouvait par son nom de fichier et envoyait à la corbeille
+    /// pendant que l'inventaire continuait de le nommer. Le refus se lève avant la première
+    /// écriture et dit ce qu'est ce fichier (`ACCOMPAGNEMENT_PAS_UN_DOCUMENT`). Retirer un média,
+    /// si cela doit exister un jour, est une **autre fonction** : sa portée n'est pas la même,
+    /// puisqu'il faut vérifier qu'aucun autre groupe ne le revendique.
     ///
     /// ## L'ordre, et pourquoi celui-là — mesuré, non supposé
     ///
@@ -641,6 +716,11 @@ impl Depot {
         }
         let mut travaux_a_retirer: Vec<PathBuf> = Vec::new();
         let mut travaux_illisibles = 0;
+        // Les groupes de dépôt, de part et d'autre : ceux que ce document revendique, et ceux que
+        // les autres garderont. Un média porte ses groupes, mais seul un **travail** les réclame ;
+        // les travaux de ce document partant, ses groupes à lui ne seront plus réclamés par rien.
+        let mut groupes_du_document: BTreeSet<String> = BTreeSet::new();
+        let mut groupes_restants: BTreeSet<String> = BTreeSet::new();
         match fs::read_dir(self.travaux()) {
             // Une bibliothèque sans file n'a pas de dossier de travaux : l'absence est une
             // réponse, pas une panne.
@@ -676,9 +756,15 @@ impl Depot {
                         travaux_illisibles += 1;
                         continue;
                     };
+                    let groupes = lu["sujet"]["provenances_medias"]
+                        .as_array()
+                        .map(|liste| liste.iter().filter_map(|valeur| valeur.as_str()).map(str::to_owned).collect::<Vec<_>>())
+                        .unwrap_or_default();
                     if lu["empreinte"].as_str() != Some(empreinte) {
+                        groupes_restants.extend(groupes);
                         continue;
                     }
+                    groupes_du_document.extend(groupes);
                     if let Some(cible) = lu["version_cible"].as_str() {
                         nom_de_version(cible, &format!("le fichier {}", chemin.display()))?;
                         versions.insert(cible.to_owned());
@@ -694,6 +780,32 @@ impl Depot {
         let classement = match rangs.remove(empreinte) {
             None => None,
             Some(_) => Some(serde_json::to_string_pretty(&rangs)?),
+        };
+
+        // Les rotations manuelles, lues et recomposées **ici** pour la raison du classement :
+        // sérialiser peut refuser, et plus rien n'a le droit de refuser passé la frontière.
+        //
+        // Le verrou se prend maintenant et se tient jusqu'à l'écriture : relâché entre les deux,
+        // un quart de tour posé dans le Lecteur serait écrasé sans trace. L'ordre est
+        // `VERROU_ACTIVES` puis `VERROU_ROTATIONS`, et aucune des cinq prises du dépôt ne les
+        // demande dans l'autre sens — sans quoi deux gestes concurrents s'attendraient l'un
+        // l'autre pour toujours. Le nom commence par un souligné mais n'est **pas** `_` : `let _ =`
+        // relâcherait le verrou sur-le-champ, ce qui est exactement le défaut qu'on évite ici.
+        let _tenu_rotations = VERROU_ROTATIONS.lock().map_err(|e| io::Error::other(e.to_string()))?;
+        let rotations = {
+            // Une table qu'on ne sait pas lire se laisse telle quelle, comme le font ses deux
+            // autres lecteurs : on ne réécrit pas un fichier qu'on n'a pas compris — et il n'y a
+            // alors rien à en retirer.
+            let mut table: BTreeMap<String, BTreeMap<u32, u16>> =
+                match fs::read_to_string(self.racine.join(BASE).join(ROTATIONS_MANUELLES)) {
+                    Ok(texte) => serde_json::from_str(&texte).unwrap_or_default(),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => BTreeMap::new(),
+                    Err(e) => return Err(e),
+                };
+            match table.remove(empreinte) {
+                None => None,
+                Some(_) => Some(serde_json::to_string_pretty(&table)?),
+            }
         };
 
         // La source est **cherchée, pas touchée**. Deux fichiers peuvent porter la même empreinte
@@ -727,6 +839,59 @@ impl Depot {
         if pointeur.is_none() && travaux_a_retirer.is_empty() && a_jeter.is_empty() && classement.is_none() {
             return Err(io::Error::new(io::ErrorKind::NotFound, ABSENT_DE_LA_BIBLIOTHEQUE));
         }
+
+        // **Un fichier d'accompagnement n'est pas un document.** Arrivé ici sans pointeur, sans
+        // travail et sans classement, il ne reste qu'une source : soit un document dont tout le
+        // reste a déjà disparu, soit un média, qui n'a jamais eu ni l'un ni l'autre. La différence
+        // est dans l'inventaire, et nulle part ailleurs.
+        //
+        // La condition dit bien **le média SEUL** : une même empreinte peut légitimement être les
+        // deux — le même fichier déposé une fois comme document, une fois comme accompagnement —
+        // et ce retrait-là doit se faire. L'inventaire n'est donc lu **que dans cette branche** :
+        // sur le chemin ordinaire, un `medias.json` abîmé ne doit pas refuser le retrait d'un vrai
+        // document ; ici il le doit, puisque sans lui on ne peut pas savoir ce qu'on jette.
+        if pointeur.is_none() && travaux_a_retirer.is_empty() && classement.is_none() {
+            if let Some(media) = self.medias()?.into_iter().find(|media| media.empreinte == empreinte) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!(
+                        "{ACCOMPAGNEMENT_PAS_UN_DOCUMENT} : « {} ». Le retrait d’un document ne s’applique pas à \
+                         lui, et rien n’a été touché.",
+                        media.nom
+                    ),
+                ));
+            }
+        }
+
+        // Les accompagnements que ce document laisse derrière lui : ceux de ses groupes que plus
+        // aucun travail ne revendiquera. Un média qu'un autre groupe réclame n'est **pas** resté —
+        // il appartient à ce groupe-là, et le nommer ici accuserait à tort.
+        //
+        // Un inventaire illisible ne refuse pas, ici : il se **dit**. C'est la seule différence
+        // avec la branche ci-dessus, et elle tient à ce qui dépend de lui — là, ce qu'on va
+        // jeter ; ici, ce qu'on va seulement raconter.
+        let orphelins: BTreeSet<String> = groupes_du_document.difference(&groupes_restants).cloned().collect();
+        let (accompagnements_restants, inventaire_illisible) = if orphelins.is_empty() {
+            (Vec::new(), None)
+        } else {
+            match self.medias() {
+                Err(souci) => (Vec::new(), Some(souci.to_string())),
+                Ok(inventaire) => (
+                    inventaire
+                        .into_iter()
+                        .filter(|media| {
+                            media.provenances.iter().any(|groupe| orphelins.contains(groupe))
+                                && !media.provenances.iter().any(|groupe| groupes_restants.contains(groupe))
+                        })
+                        .map(|media| AccompagnementRestant {
+                            chemin: self.source(&media.empreinte, &media.extension),
+                            nom: media.nom,
+                        })
+                        .collect(),
+                    None,
+                ),
+            }
+        };
 
         // La corbeille, préparée **avant** d'écrire : un dossier personnel introuvable ou un
         // `~/.Trash` impossible à créer sont des refus, pas des restes. On ne la touche que s'il
@@ -790,6 +955,16 @@ impl Depot {
             }
         }
 
+        // 5 bis. Ses pages tournées à la main, s'il en avait. Le texte est composé et le verrou
+        //    tenu depuis la phase de lecture : il ne reste qu'à écrire, et cette écriture-là peut
+        //    encore échouer — auquel cas elle se nomme, comme les cinq autres.
+        if let Some(texte) = rotations {
+            let chemin = self.racine.join(BASE).join(ROTATIONS_MANUELLES);
+            if let Err(souci) = ecrire_atomique(&chemin, texte.as_bytes()) {
+                restes.push(ResteDeRetrait::neuf(RESTE_ROTATIONS, chemin, &souci));
+            }
+        }
+
         // 6. La source, en dernier, et à la corbeille.
         let mut jetee = None;
         if let Some(corbeille) = corbeille {
@@ -817,6 +992,8 @@ impl Depot {
             source: jetee,
             travaux_illisibles,
             restes,
+            accompagnements_restants,
+            inventaire_illisible,
         })
     }
 
@@ -2450,6 +2627,32 @@ mod restes {
         );
     }
 
+    /// **Les décisions humaines ne sont pas balayées, et c'est le texte qui le tient** (UX-03,
+    /// SYN-07, lot `0z duodecies`).
+    ///
+    /// Leur survie était jusqu'ici une **intention écrite** : deux phrases de prose, dans la
+    /// documentation de cette fonction et dans la dette D34. Aucune mesure ne la tenait — le seul
+    /// contrôle qui citait `decisions.json` éprouvait la survie à une réouverture —, si bien qu'un
+    /// nettoyage qui aurait ajouté cette table à ce que le retrait emporte passait `pnpm check`
+    /// **au vert**. Son jumeau de comportement décide, retire et relit ; celui-ci dit la règle,
+    /// parce qu'une règle qui n'existe que dans un commentaire finit par ne plus exister.
+    #[test]
+    fn le_corps_du_retrait_ne_nomme_jamais_les_decisions() {
+        let corps = sans_les_commentaires(&corps_du_retrait(&source_du_depot()));
+        let fautives: Vec<&str> = corps
+            .lines()
+            .filter(|ligne| ligne.contains("DECISIONS") || ligne.contains("decisions.json"))
+            .map(str::trim)
+            .collect();
+        assert!(
+            fautives.is_empty(),
+            "le retrait touche aux décisions prises sur le document, qui lui survivent à dessein \
+             (UX-03, SYN-07) : un document redéposé doit retrouver les siennes : {fautives:?}",
+        );
+        // La sonde : sans elle, un découpage qui rendrait un corps vide acquitterait tout.
+        assert!(corps.contains("ROTATIONS_MANUELLES"), "le corps lu doit bien être celui du retrait");
+    }
+
     /// Et **aucun effacement avalé** ne subsiste dans la fonction.
     ///
     /// Les contrôles de comportement ci-dessus tombent déjà si l'un revient — un reste manquant se
@@ -2568,5 +2771,362 @@ mod restes {
         assert!(retrait.source.is_none(), "ce document n'avait pas de source déposée");
 
         fs::remove_dir_all(&racine).ok();
+    }
+}
+
+/// Un fichier d'accompagnement n'est pas un document, et ce qu'il laisse se nomme
+/// (HER-07, lot `0z duodecies`, dette D34).
+///
+/// ## Ce que ces contrôles tiennent, et pourquoi il en fallait
+///
+/// Un média déposé reçoit une source et une entrée d'inventaire, **sans pointeur ni travail**
+/// (`arrivee.rs`). Passé à `retirer_document`, il n'avait donc rien à perdre — sauf que l'étape de
+/// la source le retrouvait par son nom de fichier et l'**envoyait à la corbeille**, pendant que
+/// l'inventaire continuait de le nommer et que le serveur ANC-05 résolvait encore son chemin.
+/// L'écran, lui, annonçait « Document retiré ». Rien dans le produit n'y menait : ni l'écran des
+/// doublons, dont la liste vient de la table des actives, ni le relevé d'orphelins, qui écarte les
+/// médias à dessein. Seulement un appel direct — et un appel direct arrive le jour où quelqu'un
+/// écrit l'écran qui le fera.
+///
+/// L'autre moitié est l'inverse : ce qu'un retrait laisse **exprès**. Un média n'appartient pas à
+/// un document mais à un groupe de dépôt, parfois partagé ; l'effacer d'office retirerait la chose
+/// d'un autre. Mais les trois lecteurs de l'inventaire se bornent tous par un groupe que les
+/// travaux revendiquent, et les travaux du document viennent de partir : le taire le rendrait
+/// introuvable. Mesuré en lecture seule sur une bibliothèque réelle de 250 documents, 113 sont
+/// seuls à revendiquer leur groupe, et en retirer un laisserait 85,0 Mo de médiane — jusqu'à
+/// 183,1 Mo pour 25 fichiers.
+#[cfg(test)]
+mod accompagnements {
+    use super::*;
+
+    /// La racine est liée **ici** au dossier temporaire, et non dans un module voisin : un
+    /// garde-fou qui lit les liaisons d'un autre module acquitterait ce code pour la mauvaise
+    /// raison, et c'est exactement le défaut A du 21 novembre 2026.
+    fn depot_neuf(nom: &str) -> (Depot, PathBuf) {
+        let racine = std::env::temp_dir().join(format!("lienotheque-accompagnements-{nom}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&racine);
+        // **La corbeille vit dans le bac, à côté de la racine, et jamais chez la personne.**
+        let corbeille = racine.with_extension("corbeille");
+        let _ = fs::remove_dir_all(&corbeille);
+        (Depot::creer(&racine).expect("dépôt créé").avec_corbeille(corbeille), racine)
+    }
+
+    const DOCUMENT: &str = "dddddd0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    const AUTRE: &str = "eeeeee0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    const MEDIA: &str = "aaaaaa0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    const VERSION: &str = "v-une";
+    const GROUPE: &str = "zip:un-groupe";
+
+    /// Tout ce que la bibliothèque porte, fichier par fichier, du contenu et non des comptes.
+    ///
+    /// **Un compte d'entrées ne prouve rien** : un refus qui écrirait par-dessus un fichier sans
+    /// en ajouter aucun passerait un contrôle qui compte. On compare donc les octets, et le nom du
+    /// fichier qui a changé se lit dans l'échec.
+    fn tout_le_contenu(racine: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+        let mut tout = BTreeMap::new();
+        let mut a_voir = vec![racine.to_path_buf()];
+        while let Some(dossier) = a_voir.pop() {
+            let Ok(entrees) = fs::read_dir(&dossier) else { continue };
+            for entree in entrees.flatten() {
+                let chemin = entree.path();
+                if chemin.is_dir() {
+                    a_voir.push(chemin);
+                } else if let Ok(octets) = fs::read(&chemin) {
+                    tout.insert(chemin.strip_prefix(racine).unwrap_or(&chemin).to_path_buf(), octets);
+                }
+            }
+        }
+        tout
+    }
+
+    /// Dépose une source, comme `arrivee` le fait avant d'inventorier.
+    fn source(depot: &Depot, empreinte: &str, extension: &str, octets: &[u8]) {
+        let palier = depot.racine().join(SOURCES).join(&empreinte[..2]);
+        fs::create_dir_all(&palier).expect("palier");
+        fs::write(palier.join(format!("{empreinte}.{extension}")), octets).expect("source");
+    }
+
+    /// Un travail terminé, qui revendique son groupe de dépôt comme la file en écrit un.
+    fn travail(depot: &Depot, id: &str, empreinte: &str, version: &str, groupes: &[&str]) {
+        fs::create_dir_all(depot.travaux()).expect("travaux");
+        let contenu = serde_json::json!({
+            "id": id,
+            "empreinte": empreinte,
+            "version_cible": version,
+            "sujet": { "nom": "un document", "contenu": "documents", "provenances_medias": groupes },
+        });
+        fs::write(depot.travaux().join(format!("{id}.json")), contenu.to_string()).expect("travail");
+    }
+
+    /// Un média déposé : une source, une entrée d'inventaire, **ni pointeur ni travail**.
+    fn media(depot: &Depot, empreinte: &str, nom: &str, groupes: &[&str]) {
+        source(depot, empreinte, "mp3", b"son");
+        depot
+            .enregistrer_media(MediaDepose {
+                empreinte: empreinte.to_owned(),
+                nom: nom.to_owned(),
+                contenu: "audio".to_owned(),
+                extension: "mp3".to_owned(),
+                provenances: groupes.iter().map(|groupe| (*groupe).to_owned()).collect(),
+            })
+            .expect("média inventorié");
+    }
+
+    fn un_document_entier(depot: &Depot, empreinte: &str, version: &str, groupes: &[&str]) {
+        source(depot, empreinte, "pdf", b"pdf");
+        depot.ecrire_version(version, r#"{"vue":{"pages":[]}}"#).expect("version");
+        depot.activer(empreinte, version, 1).expect("activée");
+        travail(depot, &format!("t-{version}"), empreinte, version, groupes);
+    }
+
+    fn nettoyer(racine: &Path) {
+        fs::remove_dir_all(racine.with_extension("corbeille")).ok();
+        fs::remove_dir_all(racine).ok();
+    }
+
+    /// **Le cœur du lot.** Une empreinte qui n'est qu'un accompagnement refuse, et la bibliothèque
+    /// est identique **octet pour octet** — y compris la corbeille, qui doit rester vide.
+    #[test]
+    fn un_accompagnement_seul_refuse_et_rien_n_est_touche_her_07() {
+        let (depot, racine) = depot_neuf("refus");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        media(&depot, MEDIA, "Piste 43.mp3", &[GROUPE]);
+
+        let avant = tout_le_contenu(&racine);
+        let refus = depot.retirer_document(MEDIA).expect_err("un accompagnement n'est pas un document");
+        let apres = tout_le_contenu(&racine);
+
+        assert_eq!(refus.kind(), io::ErrorKind::InvalidInput, "il est là : ce n'est pas une absence");
+        assert_eq!(avant, apres, "un refus avant la frontière ne touche à rien");
+        assert!(
+            depot.source(MEDIA, "mp3").exists(),
+            "la source du média partait à la corbeille : c'est précisément le défaut",
+        );
+        assert_eq!(depot.medias().expect("inventaire").len(), 1, "l'inventaire le nomme toujours");
+        let corbeille = racine.with_extension("corbeille");
+        assert!(
+            !corbeille.exists() || fs::read_dir(&corbeille).into_iter().flatten().count() == 0,
+            "rien ne doit avoir été jeté",
+        );
+        nettoyer(&racine);
+    }
+
+    /// Le refus **nomme le fichier**, et ne dit jamais « retiré ».
+    ///
+    /// Le nom d'origine est le seul mot sous lequel quelqu'un le reconnaît : une empreinte de
+    /// soixante-quatre caractères ne se lit pas. Et le mot « retiré » dans un refus est le défaut
+    /// qu'on vient de corriger, non une tournure.
+    #[test]
+    fn le_refus_nomme_le_fichier_et_ne_dit_jamais_retire() {
+        let (depot, racine) = depot_neuf("message");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        media(&depot, MEDIA, "Un enregistrement 43.mp3", &[GROUPE]);
+
+        let dit = depot.retirer_document(MEDIA).expect_err("refus").to_string();
+
+        assert!(dit.starts_with(ACCOMPAGNEMENT_PAS_UN_DOCUMENT), "la phrase du dépôt fait foi : {dit}");
+        assert!(dit.contains("Un enregistrement 43.mp3"), "sans son nom, personne ne sait de quoi on parle : {dit}");
+        assert!(!dit.contains("retiré"), "un refus qui dit « retiré » est le défaut même : {dit}");
+        nettoyer(&racine);
+    }
+
+    /// **Une empreinte peut légitimement être les deux.** Le même fichier déposé une fois comme
+    /// document et une fois comme accompagnement garde pointeur et travail : ce retrait-là se
+    /// fait, et le refus ne doit pas l'attraper.
+    #[test]
+    fn une_empreinte_qui_est_document_et_accompagnement_se_retire_quand_meme() {
+        let (depot, racine) = depot_neuf("les-deux");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[GROUPE]);
+        // La même empreinte inventoriée comme accompagnement, en plus du document.
+        depot
+            .enregistrer_media(MediaDepose {
+                empreinte: DOCUMENT.to_owned(),
+                nom: "Le même fichier.pdf".to_owned(),
+                contenu: "images".to_owned(),
+                extension: "pdf".to_owned(),
+                provenances: vec![GROUPE.to_owned()],
+            })
+            .expect("inventorié");
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("un document se retire, même inventorié");
+
+        assert_eq!(retrait.versions, 1);
+        assert_eq!(retrait.travaux, 1);
+        assert!(retrait.source.is_some(), "sa source devait partir à la corbeille");
+        nettoyer(&racine);
+    }
+
+    /// Un inventaire abîmé **ne bloque pas** le retrait d'un vrai document — ce serait rendre une
+    /// bibliothèque inretirable pour un fichier annexe — et il ne se tait pas non plus : une liste
+    /// vide ferait passer « je ne sais pas » pour « rien n'est resté ».
+    #[test]
+    fn un_inventaire_abime_ne_bloque_pas_le_retrait_mais_se_dit() {
+        let (depot, racine) = depot_neuf("inventaire-abime");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[GROUPE]);
+        fs::write(racine.join(BASE).join(MEDIAS), b"{ ceci n'est pas du JSON").expect("inventaire abîmé");
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("un inventaire abîmé ne refuse pas un document");
+
+        assert_eq!(retrait.versions, 1, "le document est bien parti");
+        assert!(retrait.accompagnements_restants.is_empty(), "on ne peut nommer personne");
+        let dit = retrait.inventaire_illisible.expect("l'ignorance se dit, elle ne se tait pas");
+        assert!(!dit.is_empty(), "une cause vide n'apprend rien");
+        nettoyer(&racine);
+    }
+
+    /// Ce que le retrait laisse exprès, et qu'il **nomme** : les accompagnements des groupes que
+    /// plus aucun travail ne revendique.
+    #[test]
+    fn le_retrait_nomme_les_accompagnements_que_plus_aucun_groupe_ne_revendique() {
+        let (depot, racine) = depot_neuf("nommes");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[GROUPE]);
+        media(&depot, MEDIA, "Piste 01.mp3", &[GROUPE]);
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("retiré");
+
+        assert_eq!(retrait.accompagnements_restants.len(), 1, "{:?}", retrait.accompagnements_restants);
+        let reste = &retrait.accompagnements_restants[0];
+        assert_eq!(reste.nom, "Piste 01.mp3", "son nom d'origine, le seul mot qui se lise");
+        assert_eq!(reste.chemin, depot.source(MEDIA, "mp3"), "sans son chemin, personne n'ira voir");
+        assert!(reste.chemin.exists(), "il reste, et c'est voulu : le retrait ne l'a pas emporté");
+        assert!(retrait.inventaire_illisible.is_none(), "l'inventaire se lisait très bien");
+        // Ce n'est **pas** un reste : rien n'a échoué.
+        assert!(retrait.restes.is_empty(), "{:?}", retrait.restes);
+        nettoyer(&racine);
+    }
+
+    /// **Un garde-fou qui accuse à tort finit désarmé.** Un accompagnement qu'un autre document
+    /// revendique encore n'est pas resté derrière celui-ci : il appartient à ce groupe-là.
+    #[test]
+    fn un_accompagnement_qu_un_autre_document_reclame_n_est_pas_nomme() {
+        let (depot, racine) = depot_neuf("partage");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[GROUPE]);
+        un_document_entier(&depot, AUTRE, "v-deux", &[GROUPE]);
+        media(&depot, MEDIA, "Piste partagée.mp3", &[GROUPE]);
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("retiré");
+
+        assert!(
+            retrait.accompagnements_restants.is_empty(),
+            "l'autre document réclame encore ce groupe : {:?}",
+            retrait.accompagnements_restants,
+        );
+        nettoyer(&racine);
+    }
+
+    /// **Et le cas que le précédent n'atteint pas**, trouvé par la mutation M4 du 29 novembre 2026.
+    ///
+    /// Quand les deux documents partagent **le même** groupe, l'ensemble des groupes orphelins est
+    /// vide et la lecture de l'inventaire n'a même pas lieu : le contrôle ci-dessus prouvait donc la
+    /// bonne chose par un autre chemin, et retirer la seconde moitié du filtre ne le faisait pas
+    /// tomber. Il faut un média **partagé entre deux groupes dont un seul meurt** : alors l'autre
+    /// moitié décide seule, et elle est mesurée.
+    ///
+    /// C'est aussi le cas réel : un même enregistrement, reconnu par son empreinte, accompagne
+    /// deux dépôts — `enregistrer_media` fusionne leurs groupes précisément pour cela.
+    #[test]
+    fn un_accompagnement_partage_entre_deux_groupes_dont_un_seul_meurt_n_est_pas_nomme() {
+        let (depot, racine) = depot_neuf("partage-deux-groupes");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[GROUPE]);
+        un_document_entier(&depot, AUTRE, "v-deux", &["zip:un-autre-groupe"]);
+        media(&depot, MEDIA, "Piste à deux dépôts.mp3", &[GROUPE, "zip:un-autre-groupe"]);
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("retiré");
+
+        assert!(
+            retrait.accompagnements_restants.is_empty(),
+            "un groupe vivant le réclame encore, et un garde-fou qui accuse à tort finit désarmé : {:?}",
+            retrait.accompagnements_restants,
+        );
+        nettoyer(&racine);
+    }
+
+    /// Les **pages tournées à la main** partent avec le document (décision du 29 novembre 2026).
+    ///
+    /// La table est rangée par empreinte **et par rang de page logique**, sans version ni compte de
+    /// pages. Au redépôt du même fichier avec une manière de lire qui découpe les doubles pages,
+    /// chaque quart de tour tomberait sur une autre page, en silence. Les garder était un pari sur
+    /// l'identité de la pagination que rien ne vérifiait.
+    #[test]
+    fn les_pages_tournees_a_la_main_partent_avec_le_document() {
+        let (depot, racine) = depot_neuf("rotations");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[]);
+        un_document_entier(&depot, AUTRE, "v-deux", &[]);
+        depot.tourner_page(DOCUMENT, 12, 90).expect("un quart de tour");
+        depot.tourner_page(DOCUMENT, 13, 270).expect("un autre");
+        depot.tourner_page(AUTRE, 7, 180).expect("celui du voisin");
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("retiré");
+
+        assert!(retrait.restes.is_empty(), "rien n'a échoué : {:?}", retrait.restes);
+        assert!(depot.rotations_manuelles(DOCUMENT).expect("relues").is_empty(), "elles devaient partir avec lui");
+        assert_eq!(
+            depot.rotations_manuelles(AUTRE).expect("relues").get(&7),
+            Some(&180),
+            "celles d'un autre document ne se touchent pas",
+        );
+        nettoyer(&racine);
+    }
+
+    /// **Les décisions survivent au retrait, à dessein** (UX-03, SYN-07).
+    ///
+    /// Ce sont des jugements humains, et un document redéposé retrouve les siens au lieu qu'on les
+    /// redemande. Le seul contrôle qui les citait éprouvait la survie à une **réouverture** : ce
+    /// choix-ci n'était tenu par aucune mesure, et un nettoyage qui l'aurait balayé passait au
+    /// vert. Son jumeau structurel, deux modules plus bas, lit le corps de la fonction.
+    #[test]
+    fn les_decisions_survivent_a_un_retrait_ux_03_syn_07() {
+        let (depot, racine) = depot_neuf("decisions");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        un_document_entier(&depot, DOCUMENT, VERSION, &[]);
+        depot.decider(DOCUMENT, "cas-1", "confirme").expect("une décision");
+        depot.decider(DOCUMENT, "cas-2", "ignore").expect("une autre");
+
+        depot.retirer_document(DOCUMENT).expect("retiré");
+
+        let gardees = depot.decisions(DOCUMENT).expect("décisions relues");
+        assert_eq!(gardees.len(), 2, "un jugement humain ne s'efface pas avec le document");
+        assert_eq!(gardees.get("cas-1").map(String::as_str), Some("confirme"));
+        nettoyer(&racine);
+    }
+
+    /// Une écriture de rotations qui échoue **se nomme**, comme les cinq autres.
+    ///
+    /// Elle est provoquée sur un document **sans pointeur** — un travail en échec définitif, cas
+    /// réel observé dans une bibliothèque de Christophe : rien ne s'écrit alors à la frontière, et
+    /// `base` peut être mis en lecture seule sans faire refuser l'opération. Les deux écritures qui
+    /// visent `base` échouent ensemble, et c'est bien deux restes qu'on attend.
+    #[cfg(unix)]
+    #[test]
+    fn une_ecriture_de_rotations_qui_echoue_se_nomme() {
+        use std::os::unix::fs::PermissionsExt;
+        let (depot, racine) = depot_neuf("rotations-qui-resistent");
+        depot.ecrire_description(r#"{"nom":"Essai"}"#).expect("description");
+        source(&depot, DOCUMENT, "pdf", b"pdf");
+        depot.ecrire_version(VERSION, r#"{"vue":{"pages":[]}}"#).expect("version");
+        travail(&depot, "t-echec", DOCUMENT, VERSION, &[]);
+        depot.classer(DOCUMENT, &serde_json::json!({ "axe": "une valeur" })).expect("classé");
+        depot.tourner_page(DOCUMENT, 12, 90).expect("un quart de tour");
+        let base = racine.join(BASE);
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o555)).expect("base en lecture seule");
+
+        let retrait = depot.retirer_document(DOCUMENT).expect("un échec d'écriture ne rend pas d'erreur");
+
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o755)).expect("droits rendus");
+
+        let quoi: Vec<&str> = retrait.restes.iter().map(|reste| reste.quoi).collect();
+        assert!(quoi.contains(&RESTE_ROTATIONS), "les pages tournées devaient se nommer : {quoi:?}");
+        let reste = retrait.restes.iter().find(|reste| reste.quoi == RESTE_ROTATIONS).expect("le reste est là");
+        assert_eq!(reste.chemin, base.join(ROTATIONS_MANUELLES), "sans son chemin, personne n'ira voir");
+        assert!(!reste.cause.is_empty(), "un reste sans cause ne se répare pas");
+        // La table est donc restée telle quelle : c'est tout le sens d'un reste.
+        assert_eq!(depot.rotations_manuelles(DOCUMENT).expect("relues").get(&12), Some(&90));
+        nettoyer(&racine);
     }
 }
