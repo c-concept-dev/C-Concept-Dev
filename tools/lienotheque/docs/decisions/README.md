@@ -16,6 +16,7 @@ décision ne porte pas : un plan d'exécution — la file des lots est ailleurs.
 
 | Date | Décision | Fichier |
 |---|---|---|
+| 2026-11-29 | Les huit lots nés des inventaires (`0z terdecies` à `0z vicies`) passent après l'étape 2, dans le même ordre entre eux | [2026-11-29-les-huit-lots-des-inventaires-passent-apres-l-etape-2.md](2026-11-29-les-huit-lots-des-inventaires-passent-apres-l-etape-2.md) |
 | 2026-11-29 | Un média n'est pas un document, et les pages tournées partent avec lui | [2026-11-29-un-media-n-est-pas-un-document.md](2026-11-29-un-media-n-est-pas-un-document.md) |
 | 2026-11-25 | Le cache vit dans le dossier du système, et un cache déclaré introuvable refuse | [2026-11-25-le-cache-vit-dans-le-dossier-du-systeme.md](2026-11-25-le-cache-vit-dans-le-dossier-du-systeme.md) |
 | 2026-11-24 | Une fonction d'effacement arrive avec son appelant, son exception et sa décision — **corrige une raison des décisions du 20 et du 21 novembre, sans les modifier** | [2026-11-24-une-fonction-d-effacement-arrive-avec-son-appelant.md](2026-11-24-une-fonction-d-effacement-arrive-avec-son-appelant.md) |
