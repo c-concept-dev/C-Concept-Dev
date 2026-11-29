@@ -16,6 +16,7 @@ décision ne porte pas : un plan d'exécution — la file des lots est ailleurs.
 
 | Date | Décision | Fichier |
 |---|---|---|
+| 2026-11-29 | Le lot `0w bis` est fermé sans être fait, et `0w ter` prend sa place | [2026-11-29-le-lot-0w-bis-est-ferme-sans-etre-fait.md](2026-11-29-le-lot-0w-bis-est-ferme-sans-etre-fait.md) |
 | 2026-11-29 | Les huit lots nés des inventaires (`0z terdecies` à `0z vicies`) passent après l'étape 2, dans le même ordre entre eux | [2026-11-29-les-huit-lots-des-inventaires-passent-apres-l-etape-2.md](2026-11-29-les-huit-lots-des-inventaires-passent-apres-l-etape-2.md) |
 | 2026-11-29 | Un média n'est pas un document, et les pages tournées partent avec lui | [2026-11-29-un-media-n-est-pas-un-document.md](2026-11-29-un-media-n-est-pas-un-document.md) |
 | 2026-11-25 | Le cache vit dans le dossier du système, et un cache déclaré introuvable refuse | [2026-11-25-le-cache-vit-dans-le-dossier-du-systeme.md](2026-11-25-le-cache-vit-dans-le-dossier-du-systeme.md) |
