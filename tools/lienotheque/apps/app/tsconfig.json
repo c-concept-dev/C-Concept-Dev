@@ -21,6 +21,7 @@
     "test",
     "navigateurs",
     "vite.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "emplacement-instantane.ts"
   ]
 }
