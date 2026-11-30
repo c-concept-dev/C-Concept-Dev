@@ -28,8 +28,8 @@ import {
   orientationDUnePageSeule,
   orientationDuDocument,
   motsFiables,
-  pagesQuiLisentMal,
   partHorizontale,
+  profilDuDocument,
   qualiteDeLecture,
   rotationQuiVaut,
 } from "@lienotheque/noyau";
@@ -361,20 +361,14 @@ export async function lireLeTexte(pdf: string, options: OptionsTexte = {}): Prom
       .map((feuille, place) => ({ feuille, place }))
       .filter(({ feuille }) => feuille.page.source !== "couche_texte");
     if (aRedresser.length > 0) {
-      const qualites = feuilles.map(({ page }) => qualiteDeLecture(page.mots));
-      const suspectes = new Set(pagesQuiLisentMal(qualites));
-      const voisines = qualites.filter((_, place) => !suspectes.has(place));
-      /** Ce qu'une page normale de ce document donne : sa qualité et son nombre de mots. */
-      const profilDesVoisines = feuilles
-        .map((feuille, place) => ({ qualite: qualites[place]!, mots: feuille.page.mots.length, place }))
-        .filter(({ place }) => !suspectes.has(place))
-        .map(({ qualite, mots }) => ({ qualite, mots }));
-      // La norme du document : la **médiane** de ses pages normales, jamais leur minimum.
-      // Règle du 6 novembre 2026 — trois fois ce jour-là, une page aberrante a tiré un minimum
-      // vers le bas. Un mot qui atteint cette norme est fiable, et c'est le document qui dit ce
-      // que « fiable » veut dire ici, non un réglage.
-      const triees = [...voisines].sort((un, autre) => un - autre);
-      const norme = triees[Math.floor(triees.length / 2)] ?? 0;
+      // Le profil du document — les qualités, les pages qui se détachent, leurs voisines et la
+      // norme de fiabilité — est défini **une seule fois**, dans le noyau. Il était écrit ici, et
+      // les deux bancs qui mesurent cette règle en portaient chacun une copie : tous deux
+      // disaient alors « zéro page déclenchée » sans jamais rien déclencher. Extrait le
+      // 30 novembre 2026, à l'identique, sur demande de Christophe.
+      const { qualites, suspectes, voisines, norme, profilDesVoisines } = profilDuDocument(
+        feuilles.map(({ page }) => page.mots),
+      );
       /** Lire une feuille tournée, sans rien écrire de définitif : la rotation ne vaut que pour
        *  la lecture, et reste donc réversible. */
       const essayer = async (rang: number, sens: readonly (0 | 90 | 180 | 270)[]) => {

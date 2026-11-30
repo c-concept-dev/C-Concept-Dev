@@ -16,7 +16,7 @@ import type { MotLu } from "@lienotheque/contrats";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { motsFiables, pagesQuiLisentMal, partHorizontale, qualiteDeLecture, rotationQuiVaut } from "@lienotheque/noyau";
+import { motsFiables, partHorizontale, profilDuDocument, qualiteDeLecture, rotationQuiVaut } from "@lienotheque/noyau";
 import { enGris, tournerRvba } from "@lienotheque/images";
 import { coucheSuffisante, lireCoucheTexte, ouvrirRenduPdf } from "@lienotheque/lecteur-texte";
 import { ocrDUnePageGrise } from "@lienotheque/ingestion";
@@ -27,11 +27,6 @@ if (process.env["LIENOTHEQUE_JETON"] !== undefined) {
 }
 const MOTEURS = realpathSync(join(import.meta.dirname, "../../../apps/app/src-tauri/moteurs"));
 const OCR = { binaire: join(MOTEURS, "bin/tesseract"), tessdata: join(MOTEURS, "tessdata") };
-
-const mediane = (xs: readonly number[]): number => {
-  const t = [...xs].sort((un, autre) => un - autre);
-  return t[Math.floor(t.length / 2)] ?? 0;
-};
 
 for (const pdf of process.argv.slice(2)) {
   const couche = await lireCoucheTexte(pdf);
@@ -49,11 +44,16 @@ for (const pdf of process.argv.slice(2)) {
       const rendue = await rendu.page(rang, 1800);
       pages.push({ rang, mots: ocrDUnePageGrise(enGris(rendue), rang, bac, OCR).mots, rendue });
     }
-    const qualites = pages.map((page) => qualiteDeLecture(page.mots));
-    const suspectes = new Set(pagesQuiLisentMal(qualites));
-    const voisines = qualites.filter((_, place) => !suspectes.has(place));
+    // Le profil vient de la **fonction que la production appelle**, et non d'une copie : ce banc
+    // en portait une, et c'est elle qui le faisait mesurer sa copie plutôt que la règle.
+    const {
+      qualites,
+      suspectes,
+      voisines,
+      norme: parMediane,
+      profilDesVoisines,
+    } = profilDuDocument(pages.map((page) => page.mots));
     const parMinimum = voisines.length > 0 ? Math.min(...voisines) : 0;
-    const parMediane = mediane(voisines);
 
     console.log(`\n══ ${pdf.split("/").pop()} — ${pages.length} page(s) ══`);
     console.log(`   pages suspectes : ${suspectes.size === 0 ? "aucune" : [...suspectes].map((p) => `p${pages[p]!.rang}`).join(" · ")}`);
@@ -96,7 +96,7 @@ for (const pdf of process.argv.slice(2)) {
             partHorizontale: partHorizontale(page.mots),
           },
           essais,
-          voisines,
+          profilDesVoisines,
         );
         console.log(
           `   p${page.rang} · norme ${nom} (${norme.toFixed(3)}) : telle quelle ${motsFiables(page.mots, norme)} fiables · ` +

@@ -26,6 +26,7 @@
  *  Les qualités sont triées et coupées à leur plus grand écart : ce qui tombe sous la coupure lit
  *  mal *par rapport à ses voisines*. Rien n'est choisi — la tolérance est ce que le document
  *  montre, comme la hauteur d'une rangée l'est pour une table. */
+import type { MotLu } from "@lienotheque/contrats";
 
 /** Ce que vaut la lecture d'une page, entre 0 et 1 (OUT-03, OUT-05).
  *
@@ -102,8 +103,12 @@ export type RotationEssayee = {
 /** Ce qu'une page **normale** de ce document donne : de quoi juger les autres. */
 export type PageNormale = { readonly qualite: number; readonly mots: number };
 
-/** La valeur du milieu. Elle résiste à une page aberrante, là où le minimum la suit. */
-function mediane(valeurs: readonly number[]): number {
+/** La valeur du milieu. Elle résiste à une page aberrante, là où le minimum la suit.
+ *
+ *  **Exportée depuis le 30 novembre 2026**, parce qu'elle était recopiée : le chemin du texte en
+ *  portait une copie mot pour mot, et un banc une seconde. Un calcul recopié finit par mesurer sa
+ *  copie — c'est ce qui a produit deux bancs qui disaient faux sans que rien ne le dise. */
+export function mediane(valeurs: readonly number[]): number {
   const triees = [...valeurs].sort((un, autre) => un - autre);
   return triees[Math.floor(triees.length / 2)] ?? 0;
 }
@@ -151,6 +156,51 @@ export function pagesQuiLisentMal(qualites: readonly number[]): readonly number[
   // retirée le 6 novembre 2026 — aucune mutation ne la tuait, parce qu'elle était inatteignable.
   const plafond = triees[place - 1]!;
   return qualites.flatMap((qualite, rang) => (qualite <= plafond ? [rang] : []));
+}
+
+/** Ce qu'un document donne à savoir de ses propres pages, avant qu'on en juge une (OUT-03).
+ *
+ *  ## Pourquoi cette fonction existe
+ *
+ *  Ce calcul était **écrit dans le chemin du texte**, et les deux bancs qui mesurent cette règle
+ *  le recopiaient chacun à leur façon. Un banc qui recopie la production finit par mesurer sa
+ *  copie : mesuré le 30 novembre 2026, les deux passaient à `rotationQuiVaut` une suite de
+ *  nombres là où il attend des pages, et ne déclenchaient donc **jamais** rien — « zéro page
+ *  déclenchée » était un artefact de leur copie, non un résultat.
+ *
+ *  Extraite le 30 novembre 2026, à l'identique : même ordre, mêmes opérations, même médiane.
+ *
+ *  ## Ce qu'elle rend, et à quoi chaque pièce sert
+ *
+ *  Les quatre pièces viennent ensemble parce qu'elles se tiennent : les qualités disent lesquelles
+ *  des pages se détachent, ce qui dit lesquelles sont les voisines, ce qui dit la norme. Les
+ *  séparer rendrait possible de juger une page contre des voisines calculées autrement. */
+export interface ProfilDuDocument {
+  /** Ce que vaut la lecture de chaque page, dans l'ordre des pages données. */
+  readonly qualites: readonly number[];
+  /** Les places des pages qui lisent nettement moins bien que les autres. */
+  readonly suspectes: ReadonlySet<number>;
+  /** Les qualités des pages qui ne se détachent pas : de quoi dire ce que ce document varie. */
+  readonly voisines: readonly number[];
+  /** La norme de fiabilité du document : la **médiane** de ses pages normales, jamais leur
+   *  minimum. Règle du 6 novembre 2026 — un mot qui l'atteint est fiable, et c'est le document
+   *  qui dit ce que « fiable » veut dire ici, non un réglage. */
+  readonly norme: number;
+  /** Ce que donne chaque page normale, telle que `rotationQuiVaut` l'attend. */
+  readonly profilDesVoisines: readonly PageNormale[];
+}
+
+export function profilDuDocument(
+  motsParPage: readonly (readonly MotLu[])[],
+): ProfilDuDocument {
+  const qualites = motsParPage.map((mots) => qualiteDeLecture(mots));
+  const suspectes = new Set(pagesQuiLisentMal(qualites));
+  const voisines = qualites.filter((_, place) => !suspectes.has(place));
+  const profilDesVoisines = motsParPage
+    .map((mots, place) => ({ qualite: qualites[place]!, mots: mots.length, place }))
+    .filter(({ place }) => !suspectes.has(place))
+    .map(({ qualite, mots }) => ({ qualite, mots }));
+  return { qualites, suspectes, voisines, norme: mediane(voisines), profilDesVoisines };
 }
 
 /** La rotation à retenir pour une page qui lit mal, s'il y en a une.

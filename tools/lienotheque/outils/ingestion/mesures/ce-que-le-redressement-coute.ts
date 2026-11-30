@@ -15,9 +15,10 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MotLu } from "@lienotheque/contrats";
 import {
   orientationDuDocument,
-  pagesQuiLisentMal,
+  profilDuDocument,
   qualiteDeLecture,
   rotationQuiVaut,
 } from "@lienotheque/noyau";
@@ -56,19 +57,24 @@ const bac = mkdtempSync(join(tmpdir(), "lienotheque-redress-"));
 try {
   // ── La lecture ordinaire, telle qu'elle se fait aujourd'hui ────────────────────────────────
   const debutLecture = Date.now();
-  const pages: { rang: number; qualite: number; rendue: Awaited<ReturnType<typeof rendu.page>> | undefined }[] = [];
+  const pages: {
+    rang: number;
+    qualite: number;
+    mots: readonly MotLu[];
+    rendue: Awaited<ReturnType<typeof rendu.page>> | undefined;
+  }[] = [];
   const motsTelleQuelle = new Map<number, number>();
   for (let rang = premiere; rang <= derniere; rang += 1) {
     const deLaCouche = parRang.get(rang);
     if (deLaCouche !== undefined && coucheSuffisante(deLaCouche)) {
       motsTelleQuelle.set(rang, deLaCouche.mots.length);
-      pages.push({ rang, qualite: qualite(deLaCouche.mots), rendue: undefined });
+      pages.push({ rang, qualite: qualite(deLaCouche.mots), mots: deLaCouche.mots, rendue: undefined });
       continue;
     }
     const rendue = await rendu.page(rang, 1800);
     const lue = ocrDUnePageGrise(enGris(rendue), rang, bac, OCR);
     motsTelleQuelle.set(rang, lue.mots.length);
-    pages.push({ rang, qualite: qualite(lue.mots), rendue });
+    pages.push({ rang, qualite: qualite(lue.mots), mots: lue.mots, rendue });
   }
   const secondesLecture = (Date.now() - debutLecture) / 1000;
   console.log(
@@ -77,13 +83,16 @@ try {
   );
 
   // ── Ce que la règle déclenche ──────────────────────────────────────────────────────────────
+  // Le profil vient de la **fonction que la production appelle** : ce banc recopiait le filtrage
+  // des voisines, et passait au juge une suite de nombres là où il attend des pages.
+  const profil = profilDuDocument(pages.map((page) => page.mots));
   const qualites = pages.map((page) => page.qualite);
-  const places = pagesQuiLisentMal(qualites);
+  const places = [...profil.suspectes];
   console.log(`\n  pages qui lisent nettement moins bien que leurs voisines : ${places.length}`);
   if (places.length > 0)
     console.log(`     ${places.map((place) => `p${pages[place]!.rang} (${(qualites[place]! * 100).toFixed(0)} %)`).join(" · ")}`);
 
-  const voisines = qualites.filter((_, rang) => !places.includes(rang));
+  const voisines = profil.voisines;
   let appels = 0;
   let retenues = 0;
   const debutRotations = Date.now();
@@ -96,7 +105,7 @@ try {
       const lue = ocrDUnePageGrise(tournee, 90_000 + place * 10 + rang, bac, OCR);
       return { rotation, qualite: qualite(lue.mots), mots: lue.mots.length };
     });
-    const retenue = rotationQuiVaut({ qualite: page.qualite, mots: motsTelleQuelle.get(page.rang) ?? 0 }, essais, voisines);
+    const retenue = rotationQuiVaut({ qualite: page.qualite, mots: motsTelleQuelle.get(page.rang) ?? 0 }, essais, profil.profilDesVoisines);
     // La trace que Christophe a demandée : ce qui a été tourné, de combien, et sur quelle
     // preuve. Visible, et réversible — rien n'est écrit, la rotation ne vaut que pour la lecture.
     console.log(

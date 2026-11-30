@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   orientationDUnePageSeule,
   orientationDuDocument,
+  mediane,
   motsFiables,
   pagesQuiLisentMal,
   partHorizontale,
+  profilDuDocument,
   qualiteDeLecture,
   rotationQuiVaut,
 } from "../src/index.js";
@@ -394,5 +396,84 @@ describe("les deux mesures tirées des mots (OUT-03)", () => {
 
   it("rend zéro d'une page sans un mot", () => {
     expect(partHorizontale([])).toBe(0);
+  });
+});
+
+/** Le profil d'un document, extrait du chemin du texte le 30 novembre 2026 (OUT-03).
+ *
+ *  Ce calcul était écrit dans la production, et les deux bancs qui mesurent cette règle en
+ *  portaient chacun une copie — l'un recopiait la médiane mot pour mot. Un banc qui recopie la
+ *  production finit par mesurer sa copie : les deux passaient au juge une suite de nombres là où
+ *  il attend des pages, et ne déclenchaient donc jamais rien.
+ *
+ *  Les chiffres ci-dessous sont **ceux du document au cas réel**, relevés le 30 novembre 2026 sur
+ *  ses quatorze pages — qualités, pages qui se détachent, norme de fiabilité. */
+describe("le profil d'un document, et la norme qui en sort (OUT-03)", () => {
+  /** Les qualités mesurées sur le document au cas réel. La douzième et la treizième page se
+   *  détachent ; la treizième est la double page couchée. */
+  const QUALITES: readonly number[] = [
+    0.96685417, 0.96092873, 0.9644512199999999, 0.88665421, 0.89144386, 0.89233871, 0.92692566,
+    0.92081886, 0.91962914, 0.7968396799999999, 0.75062096, 0.42319489, 0.24167871000000002,
+    0.96076218,
+  ];
+  /** Combien de mots chaque page rend. Les deux pages qui se détachent n'entrent pas dans le
+   *  profil des voisines ; leurs comptes sont ceux du relevé, pour que rien ici ne soit inventé. */
+  const MOTS: readonly number[] = [2, 80, 374, 61, 43, 62, 34, 44, 37, 25, 32, 44, 1391, 547];
+
+  /** Une page dont tous les mots portent la même confiance : sa qualité est cette confiance,
+   *  puisque la qualité d'une lecture est la confiance **médiane** de ses mots. */
+  const page = (qualite: number, combien: number) =>
+    Array.from({ length: combien }, () => ({ texte: "x", x: 0, y: 0, l: 2, h: 1, confiance: qualite }));
+  const document = QUALITES.map((qualite, place) => page(qualite, MOTS[place]!));
+
+  it("rend les qualités de ses pages, dans leur ordre", () => {
+    expect(profilDuDocument(document).qualites).toEqual(QUALITES);
+  });
+
+  it("nomme les deux pages qui se détachent, et elles seules", () => {
+    expect([...profilDuDocument(document).suspectes]).toEqual([11, 12]);
+  });
+
+  it("garde pour voisines les douze autres, et rien d'elles", () => {
+    const { voisines, profilDesVoisines } = profilDuDocument(document);
+    expect(voisines).toHaveLength(12);
+    expect(profilDesVoisines).toHaveLength(12);
+    expect(profilDesVoisines[0]).toEqual({ qualite: 0.96685417, mots: 2 });
+    expect(profilDesVoisines.at(-1)).toEqual({ qualite: 0.96076218, mots: 547 });
+  });
+
+  /** La norme est la médiane des voisines, jamais leur minimum : règle du 6 novembre 2026. */
+  it("prend sa norme de fiabilité à la médiane des voisines, non à leur minimum", () => {
+    const { norme, voisines } = profilDuDocument(document);
+    expect(norme).toBe(0.92081886);
+    expect(norme).not.toBe(Math.min(...voisines));
+  });
+
+  it("rend un profil vide d'un document sans page, sans rien supposer", () => {
+    expect(profilDuDocument([])).toEqual({
+      qualites: [],
+      suspectes: new Set(),
+      voisines: [],
+      norme: 0,
+      profilDesVoisines: [],
+    });
+  });
+
+  /** Le profil se juge ensuite par le juge lui-même : des **pages**, et non une suite de
+   *  nombres. C'est l'erreur exacte que les deux bancs portaient, et elle est muette en
+   *  JavaScript — `undefined >= undefined` est faux, et rien ne se déclenche jamais. */
+  it("donne à `rotationQuiVaut` des voisines qu'il sait lire", () => {
+    const { norme, profilDesVoisines } = profilDuDocument(document);
+    const retenue = rotationQuiVaut(
+      { qualite: 0.242, motsFiables: 244, partHorizontale: 0.1 },
+      [{ rotation: 90, qualite: 0.953, mots: 1376, motsFiables: 1232, partHorizontale: 0.87 }],
+      profilDesVoisines,
+    );
+    expect(retenue, `norme ${norme}`).toBe(90);
+  });
+
+  it("la médiane est exportée, et c'est la valeur du milieu", () => {
+    expect(mediane([3, 1, 2])).toBe(2);
+    expect(mediane([])).toBe(0);
   });
 });
