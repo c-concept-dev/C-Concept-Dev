@@ -75,8 +75,8 @@ async function reperes(premier: number, dernier: number, fichier: string): Promi
 
   const trouves: Repere[] = [];
   for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: lectures })) {
-    if (page.index < premier) continue;
-    if (page.index > dernier) break;
+    if (page.feuille < premier) continue;
+    if (page.feuille > dernier) break;
 
     // Un dépôt par passe et par élément : on garde celui qui a isolé le plus de formes.
     const depots = new Map<number, DepotDeChiffres>();
@@ -92,7 +92,7 @@ async function reperes(premier: number, dernier: number, fichier: string): Promi
     for (const element of lue.elements) {
       const depot = depots.get(element.numero);
       if (depot === undefined) continue;
-      trouves.push({ cliche: page.index, cote: page.cote ?? "—", numero: element.numero, lu: element.pisteLue, morceau: depot.morceau });
+      trouves.push({ cliche: page.feuille, cote: page.cote ?? "—", numero: element.numero, lu: element.pisteLue, morceau: depot.morceau });
     }
   }
 

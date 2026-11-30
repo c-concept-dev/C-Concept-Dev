@@ -93,8 +93,8 @@ const cas: Cas[] = [];
 let ecrits = 0;
 
 for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: lectures })) {
-  if (page.index < premier) continue;
-  if (page.index > dernier) break;
+  if (page.feuille < premier) continue;
+  if (page.feuille > dernier) break;
 
   const [lue] = reperer([page], RECETTE, { cache: lectures });
   if (lue === undefined) continue;
@@ -120,7 +120,7 @@ for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: l
     const derive = place.pisteLue === undefined || pisteOracle === undefined ? undefined : place.pisteLue - pisteOracle;
 
     const entree: Cas = {
-      cliche: page.index,
+      cliche: page.feuille,
       cote: page.cote ?? "—",
       numero: place.numero,
       pisteLue: place.pisteLue,
@@ -138,7 +138,7 @@ for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: l
       cadrer(data, page.image.largeur, page.image.hauteur, fenetre, [220, 40, 40], true); // la fenêtre, en rouge
       if (suivant !== undefined) cadrer(data, page.image.largeur, page.image.hauteur, suivant.boite, [0, 150, 60]); // le suivant, en vert
 
-      const nom = `c${page.index}-${page.cote ?? "x"}-n${place.numero}-d${derive ?? "?"}.webp`;
+      const nom = `c${page.feuille}-${page.cote ?? "x"}-n${place.numero}-d${derive ?? "?"}.webp`;
       writeFileSync(
         join(sortie, nom),
         await encoderWebp({ data, width: page.image.largeur, height: page.image.hauteur, colorSpace: "srgb" }, { quality: 70 }),

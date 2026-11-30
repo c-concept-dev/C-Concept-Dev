@@ -17,6 +17,7 @@ import {
   transportValidationCiblesVersWorker,
   validationStructurelleCiblee,
 } from "../../vision/src/index.js";
+import type { Recette } from "@lienotheque/contrats";
 import {
   bilanAssociationCorpus,
   chargerRecette,
@@ -24,7 +25,6 @@ import {
   lireNomMedia,
   rejouer,
   type MediaInventorie,
-  type Recette,
 } from "../src/index.js";
 
 const RACINE = join(import.meta.dirname, "../../..");

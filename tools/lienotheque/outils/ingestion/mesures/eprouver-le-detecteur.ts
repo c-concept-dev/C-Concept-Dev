@@ -17,7 +17,8 @@
  *  Usage : eprouver-le-detecteur.ts <mots.json> [<mots.json>…]
  */
 import { readFileSync } from "node:fs";
-import { RANGEES_POUR_UNE_TABLE, lireLaTable, type MotLu, type RangeeDeTable } from "@lienotheque/noyau";
+import type { MotLu } from "@lienotheque/contrats";
+import { RANGEES_POUR_UNE_TABLE, lireLaTable, type RangeeDeTable } from "@lienotheque/noyau";
 
 type PageGardee = { readonly page: number; readonly largeur: number; readonly mots: readonly MotLu[] };
 type Jeu = {

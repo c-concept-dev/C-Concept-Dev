@@ -7,7 +7,8 @@
  *  Usage : voir-le-texte-des-pages.ts <mots.json> [motif de jeu] [page]
  */
 import { readFileSync } from "node:fs";
-import { lignesDeMots, type MotLu } from "@lienotheque/noyau";
+import type { MotLu } from "@lienotheque/contrats";
+import { lignesDeMots } from "@lienotheque/noyau";
 
 type PageGardee = { readonly page: number; readonly largeur: number; readonly mots: readonly MotLu[] };
 type Jeu = { readonly jeu: string; readonly vivier: number; readonly pagesDuDocument: number; readonly pages: readonly PageGardee[] };

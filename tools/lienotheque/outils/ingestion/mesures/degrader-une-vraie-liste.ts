@@ -10,7 +10,8 @@
  *  Usage : degrader-une-vraie-liste.ts <mots.json> [<mots.json>…]
  */
 import { readFileSync } from "node:fs";
-import { RANGEES_POUR_UNE_TABLE, lignesDeMots, lireLaTable, valeurDeCellule, type MotLu } from "@lienotheque/noyau";
+import type { MotLu } from "@lienotheque/contrats";
+import { RANGEES_POUR_UNE_TABLE, lignesDeMots, lireLaTable, valeurDeCellule } from "@lienotheque/noyau";
 
 type PageGardee = { readonly page: number; readonly largeur: number; readonly mots: readonly MotLu[] };
 type Jeu = { readonly jeu: string; readonly vivier: number; readonly pagesDuDocument: number; readonly pages: readonly PageGardee[] };

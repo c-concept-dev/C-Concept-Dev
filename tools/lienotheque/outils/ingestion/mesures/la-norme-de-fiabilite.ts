@@ -12,6 +12,7 @@
  *
  *  Usage : la-norme-de-fiabilite.ts <document.pdf> [<document.pdf>…]
  */
+import type { MotLu } from "@lienotheque/contrats";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +39,7 @@ for (const pdf of process.argv.slice(2)) {
   const rendu = await ouvrirRenduPdf(pdf);
   const bac = mkdtempSync(join(tmpdir(), "lienotheque-norme-"));
   try {
-    const pages: { rang: number; mots: readonly { confiance?: number; l: number; h: number }[]; rendue: unknown }[] = [];
+    const pages: { rang: number; mots: readonly MotLu[]; rendue: unknown }[] = [];
     for (let rang = 1; rang <= rendu.nombreDePages; rang += 1) {
       const deLaCouche = parRang.get(rang);
       if (deLaCouche !== undefined && coucheSuffisante(deLaCouche)) {

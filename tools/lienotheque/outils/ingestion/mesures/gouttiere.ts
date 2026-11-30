@@ -83,7 +83,8 @@ for (const [rang, releve] of distincts.entries()) {
     const rangs = [...Array(12).keys()].map((n) => Math.floor(2 + ((total - 4) * n) / 11)).filter((r) => r > 0 && r < total);
     const creuxParPage = rangs
       .map((r) => couche.pages[r])
-      .filter((p) => p !== undefined && p.largeur > p.hauteur && p.mots.length >= 40)
+      .filter((p): p is NonNullable<typeof p> => p !== undefined)
+      .filter((p) => p.largeur > p.hauteur && p.mots.length >= 40)
       .map((p) => creuxCentral(p.mots.map((m) => m.x / p.largeur)));
     if (creuxParPage.length < 3) continue;
 

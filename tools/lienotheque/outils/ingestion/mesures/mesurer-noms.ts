@@ -26,9 +26,16 @@ console.log(`document : ${pdf.split("/").pop()}`);
 console.log(`vivier   : ${noms.length} enregistrement(s)\n`);
 
 const marques = designationsDesNoms(noms);
+// `designationsDesNoms` rend une carte `jeton -> rangs des noms qui le portent`. Ce banc dit ce
+// que chaque NOM a de distinctif : on inverse la carte une fois. Les noms absents de la carte
+// n'ont aucun jeton distinctif — c'est ce que `sansJeton` compte, comme avant.
+const jetonsDuRang = new Map<number, string[]>();
+for (const [jeton, rangs] of marques)
+  for (const rang of rangs) jetonsDuRang.set(rang, [...(jetonsDuRang.get(rang) ?? []), jeton]);
+const distinctifs = noms.map((_, rang) => ({ rang, jetons: jetonsDuRang.get(rang) ?? [] }));
 let sansJeton = 0;
 console.log("══ ce que chaque nom a de distinctif ══");
-for (const { rang, jetons } of marques) {
+for (const { rang, jetons } of distinctifs) {
   if (jetons.length === 0) sansJeton += 1;
   if (rang < 12 || jetons.length === 0)
     console.log(`  ${String(rang + 1).padStart(3)} ${noms[rang]!.slice(0, 54).padEnd(54)} → ${jetons.join(", ") || "AUCUN"}`);

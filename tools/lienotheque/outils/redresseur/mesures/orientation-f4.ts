@@ -29,22 +29,23 @@ const reglages = ReglagesRedressement.parse({
 });
 
 console.log("cliché   taille source      lecture   osd    retenue  source      notes des quatre sens");
-let index = -1;
 const comptes = new Map<string, number>();
 
-for await (const image of pagesEnGris(F4, dernier + 1)) {
-  index += 1;
-  if (index < premier) continue;
+// Le rang vient de `pagesEnGris`, qui lit le document ; il n'est PAS compté ici. Une feuille
+// sans image n'est pas rendue et garde pourtant sa place : un compteur local décalerait toutes
+// les suivantes, ce qui est le défaut réparé le 5 novembre 2026 (`6aa845419`).
+for await (const { image, feuille } of pagesEnGris(F4, dernier + 1)) {
+  if (feuille < premier) continue;
 
   const notes = noterLesQuatreSens(image);
   const osd = rotationParOsd(image);
   const trouvee = detecterRotation(image);
-  void redresser(image, index, reglages);
+  void redresser(image, feuille, reglages);
   const clef = `${trouvee.rotation}° (${trouvee.source})`;
   comptes.set(clef, (comptes.get(clef) ?? 0) + 1);
 
   console.log(
-    `${String(index).padStart(6)}  ${String(image.largeur).padStart(4)}×${String(image.hauteur).padEnd(4)}  ` +
+    `${String(feuille).padStart(6)}  ${String(image.largeur).padStart(4)}×${String(image.hauteur).padEnd(4)}  ` +
       `${String(notes[0]?.rotation ?? "—").padStart(5)}°  ${String(osd ?? "—").padStart(4)}°  ` +
       `${String(trouvee.rotation).padStart(6)}°  ${trouvee.source.padEnd(10)}  ` +
       notes.map((n) => `${n.rotation}°:${Math.round(n.note)}`).join("  "),

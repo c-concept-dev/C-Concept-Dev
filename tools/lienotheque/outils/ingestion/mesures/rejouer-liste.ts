@@ -24,11 +24,16 @@ type LigneRapport = Entree & {
   readonly secondes: number;
 };
 
-const [bibliotheque, manifeste, preuve] = process.argv.slice(2);
-if (bibliotheque === undefined || manifeste === undefined || preuve === undefined) {
+const [bibliothequeDonnee, manifesteDonne, preuveDonnee] = process.argv.slice(2);
+if (bibliothequeDonnee === undefined || manifesteDonne === undefined || preuveDonnee === undefined) {
   console.error("Attendu : <bibliothèque> <manifest.json> <dossier de preuve>");
   process.exit(2);
 }
+// Les arguments, une fois éprouvés, sont nommés `string` : un affinage ne traverse pas une
+// frontière de fonction, et ils sont lus plus bas depuis des fonctions.
+const bibliotheque: string = bibliothequeDonnee;
+const manifeste: string = manifesteDonne;
+const preuve: string = preuveDonnee;
 
 const RACINE = join(import.meta.dirname, "../../..");
 const NODE = join(RACINE, "apps/app/src-tauri/moteurs/bin/node");

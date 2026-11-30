@@ -25,6 +25,8 @@ const PDF =
   "/Volumes/Macbook Pro/Basse/Basse/Funk Fusion Bass (Hal Leonard - Bass Builders) [Book+CD]/Funk Fusion Bass.pdf";
 const BASE = process.env["LIENOTHEQUE_DIAGNOSTIC_URL"];
 if (BASE === undefined) throw new Error("LIENOTHEQUE_DIAGNOSTIC_URL manque");
+// L'adresse éprouvée, nommée une fois : un affinage ne traverse pas une frontière de fonction.
+const SERVICE = BASE.replace(/\/$/, "");
 const jeton = jetonDacces();
 if (jeton === undefined) throw new Error("Jeton Liénothèque absent du trousseau et de l'environnement");
 
@@ -38,7 +40,9 @@ const uniques = (fractions: readonly number[]): number[] => [...new Set(fraction
 const pagesCandidates = uniques([1 / 3, 3 / 5, 4 / 5, 9 / 10, 1 / 2, 7 / 10, 5 / 12, 1 / 4, 1 / 6, 5 / 6]);
 const reserveTemoins = uniques([7 / 15, 2 / 3, 3 / 8, 3 / 4, 5 / 8, 7 / 8, 2 / 9, 8 / 9, 1 / 8, 11 / 16]);
 const observees = pagesCandidates.slice(0, 3);
-if (observees.length !== 3) throw new Error("L'échantillonnage initial n'a pas produit trois pages distinctes");
+// La garde porte sur le vivier, et non sur `observees.length` : cette liste GRANDIT dans la
+// boucle plus bas, et affiner sa longueur ici figeait sa valeur à 3 pour le typage.
+if (pagesCandidates.length < 3) throw new Error("L'échantillonnage initial n'a pas produit trois pages distinctes");
 
 const temporaire = mkdtempSync(join(tmpdir(), "lienotheque-diagnostic-"));
 const images = new Map<number, ImageGrise>();
@@ -157,7 +161,7 @@ async function diagnostiquer(pages: readonly number[]) {
       };
     }),
   });
-  const vue = await fetch(`${BASE.replace(/\/$/, "")}/vision/structure`, {
+  const vue = await fetch(`${SERVICE}/vision/structure`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${jeton}` },
     body: JSON.stringify(demande),

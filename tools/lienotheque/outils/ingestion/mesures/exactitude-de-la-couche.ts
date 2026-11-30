@@ -57,13 +57,16 @@ import { basename, join } from "node:path";
 import type { PageLue } from "@lienotheque/contrats";
 import { objetsPdf, octetsImage, pagesPdf } from "@lienotheque/formats";
 import { decoderJpeg, enGris, versPgm } from "@lienotheque/images";
-import { lireCoucheTexte, lireParOcr, metadonneesDuPdf } from "@lienotheque/lecteur-texte";
+import { lireCoucheTexte, lireParOcr, metadonneesDuPdf, type MetadonneesPdf } from "@lienotheque/lecteur-texte";
 
-const [cheminInventaire, cheminFamilles, sortie, parFamille = "8", parDocument = "10"] = process.argv.slice(2);
-if (cheminInventaire === undefined || cheminFamilles === undefined || sortie === undefined) {
+const [cheminInventaire, cheminFamilles, sortieDonnee, parFamille = "8", parDocument = "10"] = process.argv.slice(2);
+if (cheminInventaire === undefined || cheminFamilles === undefined || sortieDonnee === undefined) {
   console.error("Attendu : <inventaire.json> <familles.json> <dossier de sortie> [docs/famille] [pages/doc]");
   process.exit(2);
 }
+// Les arguments, une fois éprouvés, sont nommés `string` : un affinage ne traverse pas une
+// frontière de fonction, et ils sont lus plus bas depuis des fonctions.
+const sortie: string = sortieDonnee;
 const DOCS = Number.parseInt(parFamille, 10);
 const PAGES = Number.parseInt(parDocument, 10);
 
@@ -214,7 +217,7 @@ const parDoc: Verdict[] = [];
  *  la comparaison a un sens — inutile de couvrir le disque de décors de diapositives. */
 async function examiner(trait: Trait, chemin: string, famille: string): Promise<Verdict> {
   const nom = basename(chemin);
-  const metadonnees = await metadonneesDuPdf(chemin).catch(() => ({ connu: false }) as const);
+  const metadonnees: MetadonneesPdf = await metadonneesDuPdf(chemin).catch(() => ({ connu: false }));
   const donnees = Buffer.from(await readFile(chemin));
   const objets = objetsPdf(donnees);
   const imagesParRang = new Map<number, number>();

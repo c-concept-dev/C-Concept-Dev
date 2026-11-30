@@ -39,7 +39,7 @@ for (const document of documents) {
   let preuve: unknown | undefined;
   for (const passage of passages) {
     const suites = [...passage.texte.matchAll(/\p{L}{4,}(?: \p{L}{4,}){2}/gu)]
-      .filter((trouve): trouve is RegExpMatchArray & { index: number } => trouve.index !== undefined)
+      .filter((trouve): trouve is RegExpExecArray & { index: number } => trouve.index !== undefined)
       .sort((a, b) => alea(`${document.empreinte}:${passage.rang}:${a.index}`) - alea(`${document.empreinte}:${passage.rang}:${b.index}`));
     for (const suite of suites) {
       const requete = suite[0];

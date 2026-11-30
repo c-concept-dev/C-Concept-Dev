@@ -76,7 +76,7 @@ for (const page of lues)
       presencePiste: element.presencePiste,
       ...(element.pisteLue === undefined ? {} : { pisteLue: element.pisteLue }),
       aUnRepere: element.zoneRepere !== undefined,
-      cliche: page.index,
+      cliche: page.feuille,
       cote: page.cote ?? "—",
     });
 

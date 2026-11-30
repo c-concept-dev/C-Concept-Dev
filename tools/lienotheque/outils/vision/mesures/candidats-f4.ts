@@ -57,8 +57,8 @@ let elementsVus = 0;
 let pagesSansGris = 0;
 
 for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: lectures })) {
-  if (page.index < premier) continue;
-  if (page.index > dernier) break;
+  if (page.feuille < premier) continue;
+  if (page.feuille > dernier) break;
 
   const [lue] = reperer([page], RECETTE, { cache: lectures });
   if (lue === undefined) continue;
@@ -89,7 +89,7 @@ for await (const page of preparerLot(F4, RECETTE, { pages: dernier + 1, cache: l
   // Le recadrage part du gris, jamais de la page binarisée : le seuil qui aide l'OCR mange
   // précisément le chiffre qu'on vient faire relire.
   const source = page.grise ?? page.image;
-  for (const candidat of candidatsDePage({ index: page.index, image: source, ...(page.cote === undefined ? {} : { cote: page.cote }), elements }, RECETTE)) {
+  for (const candidat of candidatsDePage({ feuille: page.feuille, image: source, ...(page.cote === undefined ? {} : { cote: page.cote }), elements }, RECETTE)) {
     const produit = await recadrerPour(source, candidat, { min: 1, max: 92 });
     if (produit === undefined) {
       console.log(`  cliché ${candidat.page} élément ${candidat.numero} : recadrage refusé`);
