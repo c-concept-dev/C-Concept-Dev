@@ -123,7 +123,7 @@ try {
       `(${((memo.servies / Math.max(1, memo.faites + memo.servies)) * 100).toFixed(0)} % évitées)`);
     console.log(`  essais                ${essais === null ? "—" : `${essais[1]} sur ${essais[2]} possibles`}`);
     console.log(`  reconnaissances       ${elagage === null ? "— (non dit)" : elagage[0]}`);
-    console.log(`  abstention            ${rejeu.resultat.abstention?.raison ?? "aucune"}`);
+    console.log(`  abstention            ${rejeu.association.abstention?.raison ?? "aucune"}`);
     for (const ligne of rejeu.journal.filter((l) => /reconnaissance|essai|élagage|endroit retenu|arrêtée/.test(l)))
       console.log(`    · ${ligne.trim().slice(0, 150)}`);
   }

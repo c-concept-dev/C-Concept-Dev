@@ -69,27 +69,33 @@ describe("tout le code suivi est lu par un typage (lot 0p)", () => {
     expect(paquets.map((un) => un.dossier)).toEqual(expect.arrayContaining(["packages/banc"]));
   });
 
-  describe("l'exemption des bancs de mesure", () => {
-    it("ne porte que les quatre dossiers écrits, et aucun autre", () => {
-      expect([...EXEMPTES]).toEqual([
-        "outils/ingestion/mesures",
-        "outils/recettes/mesures",
-        "outils/redresseur/mesures",
-        "outils/vision/mesures",
-      ]);
+  describe("l'exemption des bancs de mesure, retirée le 30 novembre 2026", () => {
+    /** Les quatre dossiers de bancs, nommés : le contrôle d'ensemble ci-dessus les couvre, mais
+     *  il ne les nomme pas, et c'est pour eux que ce garde-fou est né. */
+    const BANCS: readonly string[] = [
+      "outils/ingestion/mesures",
+      "outils/recettes/mesures",
+      "outils/redresseur/mesures",
+      "outils/vision/mesures",
+    ];
+
+    it("est vide : plus un fichier de code suivi n'échappe à un typage", () => {
+      expect([...EXEMPTES]).toEqual([]);
     });
 
-    /** Une exemption qui survit à son objet est une porte ouverte sur rien : le jour où un de ces
-     *  dossiers disparaît, l'entrée se retire au lieu de dormir. */
-    it("ne nomme aucun dossier que le dépôt ne porte plus", () => {
-      const orphelines = EXEMPTES.filter(
-        (une) => !suivis().some((chemin) => chemin.startsWith(`${une}/`) && estDuCode(chemin)),
-      );
-      expect(orphelines).toEqual([]);
+    it("et les quatre dossiers de bancs sont bien là, chacun sous l'« include » de son paquet", () => {
+      const paquets = paquetsTypes(configs());
+      for (const dossier of BANCS) {
+        const bancs = suivis().filter((chemin) => chemin.startsWith(`${dossier}/`) && estDuCode(chemin));
+        expect(bancs.length, dossier).toBeGreaterThan(0);
+        expect(horsDuTypage(bancs, paquets), dossier).toEqual([]);
+      }
     });
 
-    /** Et elle n'exempte que ce qu'elle nomme : un dossier `mesures` ailleurs serait relevé. */
-    it("n'exempte pas un dossier de bancs qu'elle ne nomme pas", () => {
+    /** Le mécanisme reste éprouvé, sur une situation fabriquée : le jour où quelqu'un voudra
+     *  soustraire un dossier au typage, la place où l'écrire existe, et le contrôle ci-dessus
+     *  l'obligera à dire pourquoi. Un dossier `mesures` hors `include` est désormais **nommé**. */
+    it("ne cache plus un banc : un dossier de bancs hors « include » est relevé", () => {
       const paquets = paquetsTypes([
         ['outils/ailleurs/tsconfig.json', JSON.stringify({ include: ["src"] })],
       ]);

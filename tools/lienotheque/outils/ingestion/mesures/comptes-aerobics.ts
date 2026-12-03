@@ -26,5 +26,5 @@ if (vides.length) {
 }
 
 const rendu = await ouvrirRenduPdf(SOURCE);
-console.log(`\n  [pdf.js, le rendu] ${rendu.pages} page(s)`);
+console.log(`\n  [pdf.js, le rendu] ${rendu.nombreDePages} page(s)`);
 await rendu.fermer?.();

@@ -65,11 +65,16 @@ console.log(`\n══ en ${Math.round((Date.now() - debut) / 1000)} s ══`);
 const { resultat, association, medias, lecture } = traite;
 console.log(`texte : ${lecture.parLaCouche} page(s) par la couche, ${lecture.parOcr} par reconnaissance, ${lecture.sansTexte} sans texte`);
 console.log(`repères : ${resultat.pages.length} page(s) relevée(s), ${resultat.lignes.length} élément(s)`);
+// `accordPiste` est porté par l'élément relevé (`ElementRepere`), et ne l'a jamais été par
+// la ligne publiée (`LigneInterpretee`) : on le reprend là où il est, par le numéro.
+const accordDuNumero = new Map(
+  resultat.pages.flatMap((page) => page.elements.map((element) => [element.numero, element.accordPiste] as const)),
+);
 for (const ligne of resultat.lignes.slice(0, 60))
   console.log(
     `  élément ${String(ligne.numero).padStart(3)}  page imprimée ${String(ligne.pageImprimee).padStart(3)}` +
       `  piste lue ${String(ligne.piste ?? "—").padStart(3)}  confiance ${ligne.confiance.toFixed(2)}` +
-      `  accordPiste ${(ligne.accordPiste ?? 0).toFixed(2)}`,
+      `  accordPiste ${(accordDuNumero.get(ligne.numero) ?? 0).toFixed(2)}`,
   );
 if (resultat.lignes.length > 60) console.log(`  … ${resultat.lignes.length - 60} autre(s)`);
 

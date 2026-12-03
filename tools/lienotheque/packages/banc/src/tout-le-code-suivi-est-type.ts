@@ -23,6 +23,9 @@
  *  `include`** de son paquet. C'est plus strict que d'être lu, et c'est voulu — un module n'est
  *  pas tenu par le hasard de ses importateurs.
  *
+ *  Depuis le 30 novembre 2026, **tout** le code suivi y est : les quatre dossiers de bancs de
+ *  mesure sont entrés au commit final du lot `0p`, et la liste des exemptés est vide.
+ *
  *  ## Un motif est refusé
  *
  *  Un `include` qui porte `*` couvrirait tout sans rien dire, et ce garde-fou deviendrait vide en
@@ -37,21 +40,17 @@ export interface PaquetType {
   readonly include: readonly string[];
 }
 
-/** Ce qui échappe à la couverture, **figé**, avec sa raison.
+/** Ce qui échappe à la couverture : **plus rien**, depuis le 30 novembre 2026.
  *
- *  Les quatre dossiers de bancs de mesure. Leurs 122 fichiers lèvent **55 erreurs de type**
- *  mesurées le 30 novembre 2026 — dont une dérive de sens qui fait qu'un banc parcourt tout un
- *  document au lieu de la fenêtre demandée. Ils entreront dans le typage au commit final du lot
- *  `0p`, les 55 réglées, et **cette liste sera alors vide**.
+ *  Cette liste a porté quatre jours — le temps du lot `0p` — les quatre dossiers de bancs de
+ *  mesure, dont les 122 fichiers levaient **55 erreurs de type** que rien ne voyait. Les 55 sont
+ *  réglées, les quatre dossiers sont sous l'`include` de leur paquet, et la liste est vide.
  *
- *  Les dossiers sont nommés un à un, et non par un motif : un cinquième dossier de bancs ne
- *  s'exempterait pas tout seul. */
-export const EXEMPTES: readonly string[] = Object.freeze([
-  "outils/ingestion/mesures",
-  "outils/recettes/mesures",
-  "outils/redresseur/mesures",
-  "outils/vision/mesures",
-]);
+ *  **Elle reste là, vide, et c'est voulu.** Le mécanisme d'exemption est éprouvé par un contrôle
+ *  sur une situation fabriquée : la prochaine fois que quelqu'un voudra soustraire un dossier au
+ *  typage, il trouvera la place où l'écrire — et le contrôle qui exige que la liste soit vide
+ *  l'obligera à dire pourquoi, au lieu de l'ajouter en silence. */
+export const EXEMPTES: readonly string[] = Object.freeze([]);
 
 /** Un fichier de code, au sens du typage. */
 export function estDuCode(chemin: string): boolean {

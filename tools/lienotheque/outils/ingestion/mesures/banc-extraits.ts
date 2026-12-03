@@ -111,9 +111,10 @@ for (let rang = 1; rang <= rendu.nombreDePages; rang += 1) {
       : ocrDUnePageGrise(enGris(await rendu.page(rang, LARGEUR_DE_RENDU)), rang, bac, {
           binaire: join(MOTEURS, "bin/tesseract"),
           tessdata: join(MOTEURS, "tessdata"),
-          // Un délai large, et surtout : il existe (A2). Sans lui, un document piégé bloquerait
-          // le banc entier sans rien dire.
-          delaiMs: 60_000,
+          // Pas de délai ici : `OptionsTexte` n'en a jamais porté, et AUCUN appelant de
+          // production n'en pose — dette D35, lot `0p bis`. Ce banc le réclamait et croyait
+          // l'avoir ; il ne l'avait pas, et personne ne l'a. Un document piégé bloque donc le
+          // banc sans rien dire, et c'est l'état réel, écrit plutôt que masqué.
         });
   const mots = page.mots.length;
   const nombres = page.mots.filter((m) => /^\d{1,4}$/.test(m.texte)).length;
@@ -165,7 +166,7 @@ if (listePistes !== undefined) {
       : ocrDUnePageGrise(enGris(await renduDeNouveau.page(listePistes.rang, LARGEUR_DE_RENDU)), listePistes.rang, bac, {
           binaire: join(MOTEURS, "bin/tesseract"),
           tessdata: join(MOTEURS, "tessdata"),
-          delaiMs: 60_000,
+          // Pas de délai : voir plus haut, dette D35.
         });
   await renduDeNouveau.fermer();
   for (const mot of page.mots) {

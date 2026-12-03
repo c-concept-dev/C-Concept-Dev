@@ -17,7 +17,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MotLu } from "@lienotheque/contrats";
 import {
+  motsFiables,
   orientationDuDocument,
+  partHorizontale,
   profilDuDocument,
   qualiteDeLecture,
   rotationQuiVaut,
@@ -99,13 +101,31 @@ try {
   for (const place of places) {
     const page = pages[place]!;
     if (page.rendue === undefined) continue;
+    // Les **quatre** mesures que le juge demande, et non deux : le compte de mots, les mots
+    // fiables rapportés à la norme du document, et la part de mots plus larges que hauts. Ce
+    // banc n'en portait que deux, dont une — `mots` sur la page telle quelle — que le juge
+    // n'attend même pas là. Il ne pouvait donc rien retenir, jamais.
     const essais = ([90, 180, 270] as const).map((rotation, rang) => {
       const tournee = enGris(tournerRvba(page.rendue!, rotation));
       appels += 1;
       const lue = ocrDUnePageGrise(tournee, 90_000 + place * 10 + rang, bac, OCR);
-      return { rotation, qualite: qualite(lue.mots), mots: lue.mots.length };
+      return {
+        rotation,
+        qualite: qualite(lue.mots),
+        mots: lue.mots.length,
+        motsFiables: motsFiables(lue.mots, profil.norme),
+        partHorizontale: partHorizontale(lue.mots),
+      };
     });
-    const retenue = rotationQuiVaut({ qualite: page.qualite, mots: motsTelleQuelle.get(page.rang) ?? 0 }, essais, profil.profilDesVoisines);
+    const retenue = rotationQuiVaut(
+      {
+        qualite: page.qualite,
+        motsFiables: motsFiables(page.mots, profil.norme),
+        partHorizontale: partHorizontale(page.mots),
+      },
+      essais,
+      profil.profilDesVoisines,
+    );
     // La trace que Christophe a demandée : ce qui a été tourné, de combien, et sur quelle
     // preuve. Visible, et réversible — rien n'est écrit, la rotation ne vaut que pour la lecture.
     console.log(

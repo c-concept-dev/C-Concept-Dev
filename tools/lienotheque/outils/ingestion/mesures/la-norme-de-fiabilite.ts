@@ -83,9 +83,13 @@ for (const pdf of process.argv.slice(2)) {
         return { rotation, mots: lue.mots };
       });
       for (const [nom, norme] of [["minimum", parMinimum], ["médiane", parMediane]] as const) {
+        // Le nombre de mots EST une des quatre conditions : une proportion calculée sur trois
+        // mots ne dit rien, et c'est le plancher que `rotationQuiVaut` applique en premier. Ce
+        // banc l'omettait, et son juge comparait donc à `undefined` — toujours faux.
         const essais = essaisBruts.map((essai) => ({
           rotation: essai.rotation,
           qualite: qualiteDeLecture(essai.mots),
+          mots: essai.mots.length,
           motsFiables: motsFiables(essai.mots, norme),
           partHorizontale: partHorizontale(essai.mots),
         }));

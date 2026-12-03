@@ -115,7 +115,10 @@ const rejeu = await rejouerParOracle(document, dossierDesMedias, {
     texte: page.texte,
     ...(page.mots === undefined ? {} : { mots: page.mots }),
   })),
-  relectureDesCases: tracer,
+  // Le port **compose** : on lui passe de quoi voir, il rend de quoi lire. Il a pris cette
+  // forme le 12 novembre 2026, pour que l'appelant sache aussi ce que les étages ont raté ;
+  // ce banc lui passait encore le relecteur nu. Ici, rien à compter : il ne lit rien.
+  relectureDesCases: () => ({ relire: tracer }),
 });
 const voieMs = Date.now() - departVoie;
 
